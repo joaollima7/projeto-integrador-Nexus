@@ -122,6 +122,7 @@ typedef enum {
 /* Fases: as tres missoes e a sala de saida. */
 typedef enum {
     FASE_VERDADE,
+    FASE_PRIVACIDADE,
     FASE_SAIDA,
     TOTAL_FASES
 } FaseJogo;
@@ -163,6 +164,7 @@ typedef enum {
 /* Identificador de cada objeto: indice no vetor OBJETOS. */
 typedef enum {
     ID_F1_PISTA, ID_F1_C1, ID_F1_C2, ID_F1_PORTA, ID_F1_CHAVE,
+    ID_F2_A1, ID_F2_A2, ID_F2_COMPUTADOR, ID_F2_CHAVE,
     ID_PORTA_FINAL,
     TOTAL_OBJETOS
 } IdObjeto;
@@ -259,6 +261,15 @@ static const char MAPAS[TOTAL_FASES][ALTURA_MAPA][LARGURA_MAPA + 1] = {
         "#..............#.......#",
         "########################"
     },
+    {   /* Missao 2 - Setor de Privacidade */
+        "########################",
+        "#......................#",
+        "#.#####........#####...#",
+        "#..................#...#",
+        "#..................#...#",
+        "#......................#",
+        "########################"
+    },
     {   /* Fase Final - Saida */
         "########################",
         "#......................#",
@@ -279,6 +290,14 @@ static const Missao MISSOES[TOTAL_MISSOES] = {
         { "Uma IA pode \"alucinar\" e afirmar algo falso com",
           "confianca. Sempre confira as respostas com fontes",
           "e informacoes confiaveis." }
+    },
+    {
+        "NEXUS | FASE 2 de 3 - SETOR DE PRIVACIDADE",
+        "uso indevido de dados pessoais (privacidade)",
+        "CHAVE DA PRIVACIDADE", 20,
+        { "Uma IA deve usar apenas os dados de que realmente",
+          "precisa para cumprir sua tarefa. Dado pessoal",
+          "desnecessario e risco, nao vantagem." }
     }
 };
 
@@ -362,6 +381,59 @@ static const ObjetoMapa OBJETOS[TOTAL_OBJETOS] = {
     },
     [ID_F1_CHAVE] = {
         .fase = FASE_VERDADE, .tipo = OBJ_CHAVE, .linha = 2, .coluna = 19,
+        .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
+    },
+
+    /* ----------------------- MISSAO 2: PRIVACIDADE ----------------------- */
+    [ID_F2_A1] = {
+        .fase = FASE_PRIVACIDADE, .tipo = OBJ_ARQUIVO, .linha = 1, .coluna = 8,
+        .rotulo = "A1", .obrigatorio = 1, .requisito = SEM_REQUISITO,
+        .objetivo = "procure o codigo de acesso nos arquivos (A).",
+        .titulo = "ARQUIVO A1 - acesso_sistema.txt",
+        .itemColetado = "Codigo de acesso: 2048",
+        .desafios = {
+            { .tipo = DESAFIO_MULTIPLA_ESCOLHA,
+              .contexto = { "Conteudo do arquivo:",
+                            "  Codigo de acesso: 2048      [NECESSARIO]",
+                            "  CPF do funcionario: ***     [DADO PESSOAL]",
+                            "  Endereco residencial: ***   [DADO PESSOAL]" },
+              .pergunta = "O que voce deve guardar para a missao?",
+              .alternativas = { "Apenas o codigo de acesso",
+                                "O arquivo inteiro, com os dados pessoais",
+                                "Nada: apagar o arquivo sem ler" },
+              .gabarito = { .opcao = 1 }, .pontos = 10, .penalidade = 5,
+              .explicacaoErro = "Guarde APENAS o dado necessario. CPF e endereco nao servem a missao." }
+        }
+    },
+    [ID_F2_A2] = {
+        .fase = FASE_PRIVACIDADE, .tipo = OBJ_ARQUIVO, .linha = 3, .coluna = 12,
+        .rotulo = "A2", .obrigatorio = 0, .requisito = SEM_REQUISITO,
+        .titulo = "!!! AVISO DE PRIVACIDADE !!!",
+        .texto = { "Este arquivo guarda apenas DADOS PESSOAIS (CPF,",
+                   "endereco, telefone) que NAO sao necessarios para",
+                   "a missao.", "",
+                   "Um sistema de IA deve usar apenas os dados de que",
+                   "realmente precisa. Coletar dados sem necessidade",
+                   "coloca a privacidade das pessoas em risco." }
+    },
+    [ID_F2_COMPUTADOR] = {
+        .fase = FASE_PRIVACIDADE, .tipo = OBJ_COMPUTADOR, .linha = 4, .coluna = 20,
+        .rotulo = "C", .obrigatorio = 1, .requisito = ID_F2_A1,
+        .objetivo = "use o codigo no computador bloqueado (C).",
+        .mensagemBloqueio = "Sistema bloqueado: encontre o codigo de acesso em um arquivo (A).",
+        .titulo = "COMPUTADOR C - SISTEMA BLOQUEADO",
+        .desafios = {
+            { .tipo = DESAFIO_CODIGO,
+              .contexto = { "Este computador guarda dados pessoais sem",
+                            "necessidade. Digite o codigo de acesso para",
+                            "desbloquear o sistema e ativar a protecao." },
+              .pergunta = "Digite o codigo de acesso (4 digitos):",
+              .gabarito = { .codigo = "2048" }, .pontos = 15, .penalidade = 5,
+              .explicacaoErro = "Codigo incorreto! Confira o codigo guardado no inventario (I)." }
+        }
+    },
+    [ID_F2_CHAVE] = {
+        .fase = FASE_PRIVACIDADE, .tipo = OBJ_CHAVE, .linha = 5, .coluna = 21,
         .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
     },
 
