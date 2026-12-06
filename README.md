@@ -225,7 +225,7 @@ Sempre que mudar o código, compile de novo antes de executar.
 
 📌 Esta seção faz parte da entrega de Programação Imperativa e Funcional (PIF) — 2026.2 — Projeto Integrador 2.
 
-Squad: [NOME DA SQUAD] — integrantes listados na seção 👥 Integrantes.
+Squad: NEXUS — integrantes listados na seção 👥 Integrantes.
 
 Novidades desta unidade
 Item	Unidade 1	Unidade 2
