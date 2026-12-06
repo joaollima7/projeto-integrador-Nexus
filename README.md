@@ -256,7 +256,7 @@ Estado da partida	uma única variável global estado (struct JogoEstado), compar
 Jogar novamente ou sair	a tela de vitória oferece [1] jogar novamente, [2] voltar ao menu e [3] sair; sair sempre pede confirmação
 🎬 Screencast (PIF) — Unidade 2
 
-🔗 https://drive.google.com/drive/u/0/home
+🔗  https://drive.google.com/drive/u/0/home
 
 O vídeo mostra a compilação, o jogo rodando no terminal, o tratamento de erros (teclas inválidas, nome inválido, respostas erradas) e as três missões sendo jogadas do início ao fim.
 
