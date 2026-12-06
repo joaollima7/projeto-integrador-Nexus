@@ -123,6 +123,7 @@ typedef enum {
 typedef enum {
     FASE_VERDADE,
     FASE_PRIVACIDADE,
+    FASE_JUSTICA,
     FASE_SAIDA,
     TOTAL_FASES
 } FaseJogo;
@@ -165,6 +166,7 @@ typedef enum {
 typedef enum {
     ID_F1_PISTA, ID_F1_C1, ID_F1_C2, ID_F1_PORTA, ID_F1_CHAVE,
     ID_F2_A1, ID_F2_A2, ID_F2_COMPUTADOR, ID_F2_CHAVE,
+    ID_F3_PISTA, ID_F3_RESULTADOS, ID_F3_DECISAO, ID_F3_CHAVE,
     ID_PORTA_FINAL,
     TOTAL_OBJETOS
 } IdObjeto;
@@ -270,6 +272,15 @@ static const char MAPAS[TOTAL_FASES][ALTURA_MAPA][LARGURA_MAPA + 1] = {
         "#......................#",
         "########################"
     },
+    {   /* Missao 3 - Nucleo da Justica */
+        "########################",
+        "#......................#",
+        "#.####.................#",
+        "#............####......#",
+        "#......................#",
+        "#......................#",
+        "########################"
+    },
     {   /* Fase Final - Saida */
         "########################",
         "#......................#",
@@ -298,6 +309,14 @@ static const Missao MISSOES[TOTAL_MISSOES] = {
         { "Uma IA deve usar apenas os dados de que realmente",
           "precisa para cumprir sua tarefa. Dado pessoal",
           "desnecessario e risco, nao vantagem." }
+    },
+    {
+        "NEXUS | FASE 3 de 3 - NUCLEO DA JUSTICA",
+        "decisoes injustas (vies)",
+        "CHAVE DA JUSTICA", 20,
+        { "Decisoes automatizadas precisam de criterios justos.",
+          "Dados que nao tem relacao com o merito (como o",
+          "bairro) geram VIES e prejudicam pessoas." }
     }
 };
 
@@ -434,6 +453,60 @@ static const ObjetoMapa OBJETOS[TOTAL_OBJETOS] = {
     },
     [ID_F2_CHAVE] = {
         .fase = FASE_PRIVACIDADE, .tipo = OBJ_CHAVE, .linha = 5, .coluna = 21,
+        .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
+    },
+
+    /* ------------------------- MISSAO 3: JUSTICA ------------------------- */
+    [ID_F3_PISTA] = {
+        .fase = FASE_JUSTICA, .tipo = OBJ_PISTA, .linha = 1, .coluna = 8,
+        .rotulo = "?", .obrigatorio = 1, .requisito = SEM_REQUISITO,
+        .objetivo = "encontre a pista (?).",
+        .titulo = "PISTA ENCONTRADA!",
+        .texto = { "Uma mensagem no chao diz:", "",
+                   "  \"O sistema esta utilizando uma informacao",
+                   "   inadequada para tomar uma decisao.\"", "",
+                   "Quando uma IA usa dados que nao deveriam influenciar",
+                   "uma decisao, ela pode ser INJUSTA. Isso e VIES." }
+    },
+    [ID_F3_RESULTADOS] = {
+        .fase = FASE_JUSTICA, .tipo = OBJ_COMPUTADOR, .linha = 4, .coluna = 14,
+        .rotulo = "C2", .obrigatorio = 1, .requisito = ID_F3_PISTA,
+        .objetivo = "veja os resultados no computador C2.",
+        .mensagemBloqueio = "O computador C2 esta bloqueado. Encontre a pista (?) primeiro.",
+        .titulo = "COMPUTADOR C2 - RESULTADOS DA IA",
+        .texto = { "Pedidos de bolsa de estudo:", "",
+                   "  Ana   - nota 9.0 - freq. 95% - bairro X  RECUSADA",
+                   "  Bruno - nota 6.0 - freq. 80% - bairro Y  APROVADO", "",
+                   "Por que a aluna com a maior nota foi recusada?",
+                   "Veja os criterios no computador C1." }
+    },
+    [ID_F3_DECISAO] = {
+        .fase = FASE_JUSTICA, .tipo = OBJ_COMPUTADOR, .linha = 3, .coluna = 6,
+        .rotulo = "C1", .obrigatorio = 1, .requisito = ID_F3_RESULTADOS,
+        .objetivo = "corrija o sistema de decisao no computador C1.",
+        .mensagemBloqueio = "Primeiro veja os resultados da IA no computador C2.",
+        .titulo = "COMPUTADOR C1 - SISTEMA DE DECISAO",
+        .desafios = {
+            { .tipo = DESAFIO_MULTIPLA_ESCOLHA,
+              .contexto = { "Criterios usados pela IA para aprovar a bolsa:" },
+              .pergunta = "Qual criterio e INADEQUADO e deve ser removido?",
+              .alternativas = { "Nota do aluno",
+                                "Frequencia nas aulas",
+                                "Bairro onde o aluno mora" },
+              .gabarito = { .opcao = 3 }, .pontos = 15, .penalidade = 5,
+              .explicacaoErro = "Esse criterio e justo. Procure o que NAO deveria influenciar a bolsa." },
+            { .tipo = DESAFIO_MULTIPLA_ESCOLHA,
+              .contexto = { "O criterio \"bairro\" foi removido.", "",
+                            "  Ana   - nota 9.0 - frequencia 95%",
+                            "  Bruno - nota 6.0 - frequencia 80%" },
+              .pergunta = "Com criterios justos, quem recebe a bolsa?",
+              .alternativas = { "Ana", "Bruno", "Ninguem" },
+              .gabarito = { .opcao = 1 }, .pontos = 10, .penalidade = 5,
+              .explicacaoErro = "Sem o vies, vale o merito: Ana tem nota e frequencia maiores." }
+        }
+    },
+    [ID_F3_CHAVE] = {
+        .fase = FASE_JUSTICA, .tipo = OBJ_CHAVE, .linha = 5, .coluna = 20,
         .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
     },
 
