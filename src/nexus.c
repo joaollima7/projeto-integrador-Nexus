@@ -1,221 +1,97 @@
 /*
  * ============================================================================
  *  NEXUS - Jogo educativo de aventura e exploracao no terminal
- *  Projeto Integrador - CESAR School
- *  Versao completa: Menu + Fase 1 (Central da Verdade) + Fase 2 (Setor de
- *  Privacidade) + Fase 3 (Nucleo da Justica) + Fase Final (Saida)
- *  Plataforma: Windows (terminal integrado do VS Code)
+ *  Projeto Integrador 2 - Programacao Imperativa e Funcional (PIF)
+ *  Entrega da Unidade 2 - Semestre 2026.2
  * ============================================================================
  *
- *  Organizacao do game loop (laco principal, repetido ate o jogador sair):
- *    (A) reinicia o jogo, se pedido
- *    (B) desenha a tela atual
- *    (C) le e valida a tecla (sem precisar apertar ENTER)
- *    (D) processa a tecla e decide qual sera a proxima tela
+ *  O jogador esta preso no sistema da IA NEXUS. Para escapar, precisa concluir
+ *  TRES missoes, recuperar as tres chaves e abrir a porta de saida:
+ *    Missao 1 - Central da Verdade ........ alucinacoes e logica (V/F, ~, ^)
+ *    Missao 2 - Setor de Privacidade ...... uso minimo de dados pessoais
+ *    Missao 3 - Nucleo da Justica ......... vies em decisoes da IA
+ *
+ *  Organizacao do codigo (Capitulos 4, 5, 7 e 8 do livro-base):
+ *    1. Bibliotecas e constantes
+ *    2. Tipos: enum, union, struct com typedef
+ *    3. Dados do jogo: mapas (matrizes) e missoes (vetores de structs)
+ *       e o estado global da partida
+ *    4. Prototipos de todas as funcoes (antes da main)
+ *    5. main(): o game loop
+ *    6. Implementacao das funcoes, agrupadas por responsabilidade
+ *
+ *  Plataforma: Windows, no terminal integrado do VS Code (usa conio.h).
+ *  Compilar:  gcc -Wall -Wextra -std=c11 src/nexus.c -o nexus.exe
+ *  Executar:  .\nexus.exe
  * ============================================================================
  */
 
+/* ============================================================================
+ * 1. BIBLIOTECAS E CONSTANTES
+ * ========================================================================== */
 #include <stdio.h>
-#include <stdlib.h>   /* system("cls"): limpa a tela do terminal do Windows */
-#include <conio.h>    /* _getch(): le uma tecla na hora, sem precisar de ENTER */
+#include <stdlib.h>   /* system(): limpar a tela e preparar o terminal      */
+#include <string.h>   /* strlen, strcmp, strncat, strspn, strcspn, memset    */
+#include <conio.h>    /* _getch(): le uma tecla sem precisar de ENTER       */
 
-/* ----------------------------------------------------------------------------
- * LEITURA DE TECLAS (Windows)
- * Com scanf/getchar, o terminal so entrega o que foi digitado depois do
- * ENTER. A funcao _getch(), da biblioteca conio.h, le a tecla assim que ela
- * e apertada e nao a mostra na tela.
- * Setas e teclas F1..F12 enviam DOIS codigos: primeiro 0 ou 224, depois o
- * codigo da tecla. O jogo descarta esses dois codigos.
- * -------------------------------------------------------------------------- */
-#define TECLA_ESPECIAL_1  0
-#define TECLA_ESPECIAL_2  224
+/* Setas e teclas F1..F12 enviam dois codigos no _getch(): 0 ou 224 e depois
+ * o codigo da tecla. O jogo descarta os dois. */
+#define TECLA_ESPECIAL_1     0
+#define TECLA_ESPECIAL_2     224
 
-/* ----------------------------------------------------------------------------
- * TELAS DO JOGO
- * O jogo e uma "maquina de estados": telaAtual guarda em qual tela o jogador
- * esta. Cada tela tem um numero (constante) diferente.
- * -------------------------------------------------------------------------- */
-#define TELA_MENU              0   /* menu inicial (US01)                     */
-#define TELA_INSTRUCOES        1   /* lista de comandos (US02)                */
-#define TELA_MAPA              2   /* exploracao do mapa (US03 e US04)        */
-#define TELA_PISTA             3   /* Fase 1: leitura da pista (US05)         */
-#define TELA_COMPUTADOR1       4   /* Fase 1: afirmacoes da IA (US06)         */
-#define TELA_COMPUTADOR2       5   /* Fase 1: filtro de confianca (US07)      */
-#define TELA_INVENTARIO        6   /* chaves e progresso (tecla I)            */
-#define TELA_CHAVE             7   /* chave obtida (US07, US11 e US14)        */
-#define TELA_VITORIA           8   /* fim do jogo e "jogar novamente?"        */
-#define TELA_CONFIRMAR_SAIDA   9   /* confirmacao antes de sair               */
-#define TELA_ENCERRAR          10  /* encerra o game loop                     */
-#define TELA_ARQUIVO           11  /* Fase 2: arquivo com o codigo (US08)     */
-#define TELA_AVISO_PRIVACIDADE 12  /* Fase 2: aviso de privacidade (US09)     */
-#define TELA_CODIGO            13  /* Fase 2: digitar o codigo (US10 e US11)  */
-#define TELA_PISTA3            14  /* Fase 3: pista da decisao injusta (US12) */
-#define TELA_RESULTADOS        15  /* Fase 3: resultados da IA (US13)         */
-#define TELA_DECISAO           16  /* Fase 3: criterios da IA (US13 e US14)   */
-#define TELA_PORTA_FINAL       17  /* Fase Final: porta de saida (US15)       */
+/* Mapa: matriz de 7 linhas x 24 colunas */
+#define ALTURA_MAPA          7
+#define LARGURA_MAPA         24
+#define INICIO_LINHA         1     /* posicao inicial do jogador em toda fase */
+#define INICIO_COLUNA        1
+#define PAREDE               '#'
 
-/* ----------------------------------------------------------------------------
- * FASES
- * -------------------------------------------------------------------------- */
-#define FASE_VERDADE      1   /* Central da Verdade: alucinacoes de IA       */
-#define FASE_PRIVACIDADE  2   /* Setor de Privacidade: protecao de dados     */
-#define FASE_JUSTICA      3   /* Nucleo da Justica: vies e decisoes          */
-#define FASE_SAIDA        4   /* Fase Final: porta de saida                  */
-#define FASE_INICIAL      FASE_VERDADE
+/* Tamanhos maximos das strings (controle de limites) */
+#define TAM_NOME             20    /* caracteres do nome do jogador          */
+#define TAM_ENTRADA          64    /* buffer da leitura com fgets            */
+#define TAM_TITULO           52
+#define TAM_LINHA            60
+#define TAM_ALTERNATIVA      52
+#define TAM_EXPLICACAO       120
+#define TAM_MENSAGEM         200
+#define TAM_ROTULO           3     /* "C1", "A2", "?"... + '\0'              */
+#define TAM_CODIGO           8
+#define TAM_TECLAS           24
 
-/* ----------------------------------------------------------------------------
- * MENSAGENS DE RETORNO (exibidas no rodape, apos uma acao)
- * -------------------------------------------------------------------------- */
-#define MSG_NENHUMA              0
-#define MSG_PAREDE               1
-#define MSG_NADA_PROXIMO         2
-#define MSG_C1_BLOQUEADO         3
-#define MSG_C2_BLOQUEADO         4
-#define MSG_PORTA_TRANCADA       5
-#define MSG_ACERTO               7
-#define MSG_ERRO_P               8
-#define MSG_ERRO_NAO_P           9
-#define MSG_ERRO_TABELA          10
-#define MSG_PORTA_ABERTA         11
-#define MSG_CODIGO_GUARDADO      12
-#define MSG_SISTEMA_BLOQUEADO    13
-#define MSG_CODIGO_ERRADO        14
-#define MSG_RESULTADOS_BLOQUEADO 15
-#define MSG_DECISAO_BLOQUEADA    16
-#define MSG_CRITERIO_LEGITIMO    17
+/* Limites dos vetores de dados */
+#define MAX_LINHAS_TEXTO     8
+#define MAX_ALTERNATIVAS     4
+#define MAX_DESAFIOS_OBJETO  4
 
-/* ----------------------------------------------------------------------------
- * OBJETOS COM QUE O JOGADOR PODE INTERAGIR (tecla E)
- * Cada objeto pertence a uma fase; so os objetos da fase atual ficam ativos.
- * -------------------------------------------------------------------------- */
-#define OBJ_NENHUM                0
-#define OBJ_PISTA                 1    /* Fase 1 */
-#define OBJ_COMPUTADOR1           2    /* Fase 1 */
-#define OBJ_COMPUTADOR2           3    /* Fase 1 */
-#define OBJ_PORTA                 4    /* Fase 1 */
-#define OBJ_CHAVE                 5    /* Fase 1 */
-#define OBJ_ARQUIVO1              6    /* Fase 2 */
-#define OBJ_ARQUIVO2              7    /* Fase 2 */
-#define OBJ_COMPUTADOR_BLOQUEADO  8    /* Fase 2 */
-#define OBJ_PISTA3                9    /* Fase 3 */
-#define OBJ_COMPUTADOR_DECISAO    10   /* Fase 3 */
-#define OBJ_COMPUTADOR_RESULTADOS 11   /* Fase 3 */
-#define OBJ_PORTA_FINAL           12   /* Fase Final */
-#define TOTAL_OBJETOS             12
+/* Valores especiais */
+#define SEM_REQUISITO        (-1)  /* objeto liberado desde o inicio         */
+#define NENHUM_OBJETO        (-1)
+#define TECLA_IGNORADA       ' '   /* setas e teclas especiais               */
 
-/* ----------------------------------------------------------------------------
- * MAPAS (7 linhas x 24 colunas)
- * Em vez de guardar os mapas em matrizes, cada posicao (linha, coluna) e
- * "calculada" por regras com if/else. Assim, o mesmo conjunto de regras
- * serve para desenhar o mapa E para testar colisoes.
- *
- *  FASE 1 - CENTRAL DA VERDADE            FASE 2 - SETOR DE PRIVACIDADE
- *  # # # # # # # # # # # # # # # # # # # # # # # #    # # # # # # # # # # # # # # # # # # # # # # # #
- *  # P . . . . . ? . . . . . . . # . . . . . . . #    # P . . . . . . A 1 . . . . . . . . . . . . . #
- *  # . # # # # . . . . . . . . . # . . . K . . . #    # . # # # # # . . . . . . . . # # # # # . . . #
- *  # . # . . . . . . . . . . . . D . . . . . . . #    # . . . . . . . . . . . A 2 . . . . . # . . . #
- *  # . # . . . C 1 . . . . . . . # . . . . . . . #    # . . . . . . . . . . . . . . . . . . # C . . #
- *  # . . . . . . . . C 2 . . . . # . . . . . . . #    # . . . . . . . . . . . . . . . . . . . . . . #
- *  # # # # # # # # # # # # # # # # # # # # # # # #    # # # # # # # # # # # # # # # # # # # # # # # #
- *
- *  FASE 3 - NUCLEO DA JUSTICA             FASE FINAL - SAIDA
- *  # # # # # # # # # # # # # # # # # # # # # # # #    # # # # # # # # # # # # # # # # # # # # # # # #
- *  # P . . . . . . ? . . . . . . . . . . . . . . #    # P . . . . . . . . . . . . . . . . . . . . . #
- *  # . # # # # . . . . . . . . . . . . . . . . . #    # . # # # # # # . . . # # # # # # . . . . . . #
- *  # . . . . . C 1 . . . . . # # # # . . . . . . #    # . . . . . . . . . . . . . . . . . . . . . . D
- *  # . . . . . . . . . . . . . C 2 . . . . . . . #    # . . . . . . . . . . . . . . . . . . . . . . #
- *  # . . . . . . . . . . . . . . . . . . . . . . #    # . . . . . . . . . . . . . . . . . . . . . . #
- *  # # # # # # # # # # # # # # # # # # # # # # # #    # # # # # # # # # # # # # # # # # # # # # # # #
- * -------------------------------------------------------------------------- */
-#define ALTURA_MAPA       7
-#define LARGURA_MAPA      24
-#define INICIO_LINHA      1    /* posicao inicial do jogador em todas as fases */
-#define INICIO_COLUNA     1
+#define TITULO_FASE_FINAL    "NEXUS | FASE FINAL - SAIDA DO SISTEMA"
 
-/* Fase 1 */
-#define COLUNA_DIVISORIA  15   /* parede que separa a sala da chave         */
-#define PISTA_LINHA       1
-#define PISTA_COLUNA      7
-#define C1_LINHA          4    /* computador C1 ocupa 2 casas: 'C' e '1'    */
-#define C1_COLUNA         6
-#define C2_LINHA          5    /* computador C2 ocupa 2 casas: 'C' e '2'    */
-#define C2_COLUNA         9
-#define PORTA_LINHA       3
-#define PORTA_COLUNA      COLUNA_DIVISORIA
-#define CHAVE_LINHA       2
-#define CHAVE_COLUNA      19
-
-/* Fase 2 */
-#define A1_LINHA          1    /* arquivo A1 ocupa 2 casas: 'A' e '1'       */
-#define A1_COLUNA         8
-#define A2_LINHA          3    /* arquivo A2 ocupa 2 casas: 'A' e '2'       */
-#define A2_COLUNA         12
-#define CB_LINHA          4    /* computador bloqueado (1 casa: 'C')        */
-#define CB_COLUNA         20
-
-/* Fase 3 */
-#define PISTA3_LINHA      1
-#define PISTA3_COLUNA     8
-#define DECISAO_LINHA     3    /* C1 - sistema de decisao (2 casas)         */
-#define DECISAO_COLUNA    6
-#define RESULTADOS_LINHA  4    /* C2 - resultados (2 casas)                 */
-#define RESULTADOS_COLUNA 14
-
-/* Fase Final */
-#define PORTA_FINAL_LINHA   3
-#define PORTA_FINAL_COLUNA  (LARGURA_MAPA - 1)   /* na parede da direita */
-
-/* Simbolos do mapa */
-#define PAREDE        '#'
-#define CHAO          '.'
-#define PISTA         '?'
-#define COMPUTADOR    'C'
-#define ARQUIVO       'A'
-#define CHAVE         'K'
-#define PORTA         'D'
-#define PORTA_ABERTA  '/'
-
-/* ----------------------------------------------------------------------------
- * REGRAS
- * -------------------------------------------------------------------------- */
-#define ETAPAS_C1          2      /* Fase 1, C1: julgar p e depois ~p        */
-#define LINHAS_TABELA      4      /* Fase 1, C2: tabela-verdade de p ^ q     */
-#define CODIGO_ACESSO      2048   /* Fase 2: codigo que esta no arquivo A1   */
-#define DIGITOS_CODIGO     4
-#define CRITERIO_INADEQUADO '3'   /* Fase 3: "bairro onde mora"              */
-#define TOTAL_CHAVES       3
-
-/* ----------------------------------------------------------------------------
- * APARENCIA
- * Cores: o terminal entende sequencias que comecam com ESC (\033) e "[...m".
- * Ex.: "\033[92m" liga o verde; "\033[0m" volta ao normal. Como sao apenas
- * textos, entram no printf por concatenacao: printf(COR_OK "oi" COR_RESET).
- * Caracteres Unicode (bordas e blocos) tambem sao so texto dentro do printf.
- * Os simbolos da MATRIZ do mapa continuam sendo '#', '.', 'C'... (regras e
- * colisoes); so o DESENHO troca '#' por blocos, '.' por pontos e assim vai.
- * -------------------------------------------------------------------------- */
-#define COR_RESET       "\033[0m"
-#define COR_BORDA       "\033[36m"      /* ciano: molduras                     */
-#define COR_TITULO      "\033[1;96m"    /* ciano brilhante em negrito: titulos */
-#define COR_TECLA       "\033[1;93m"    /* amarelo em negrito: teclas [E]      */
-#define COR_OK          "\033[1;92m"    /* verde: acertos                      */
-#define COR_AVISO       "\033[93m"      /* amarelo: avisos                     */
-#define COR_ERRO        "\033[1;91m"    /* vermelho: erros                     */
-#define COR_DIM         "\033[90m"      /* cinza: detalhes                     */
-#define COR_OURO        "\033[1;33m"    /* dourado: chaves                     */
-#define COR_JOGADOR     "\033[1;97m"    /* branco em negrito: jogador          */
-#define COR_PAREDE      "\033[34m"      /* azul: paredes                       */
-#define COR_PISTA       "\033[1;95m"    /* magenta: pistas                     */
-#define COR_COMPUTADOR  "\033[1;96m"    /* ciano: computadores                 */
-#define COR_ARQUIVO     "\033[1;94m"    /* azul claro: arquivos                */
-#define COR_PORTA       "\033[1;91m"    /* vermelho: porta trancada            */
-#define COR_PORTA_ABERTA "\033[1;92m"   /* verde: porta aberta                 */
+/* Cores ANSI e molduras Unicode (visual do terminal) */
+#define COR_RESET        "\033[0m"
+#define COR_BORDA        "\033[36m"
+#define COR_TITULO       "\033[1;96m"
+#define COR_TECLA        "\033[1;93m"
+#define COR_OK           "\033[1;92m"
+#define COR_AVISO        "\033[93m"
+#define COR_ERRO         "\033[1;91m"
+#define COR_DIM          "\033[90m"
+#define COR_OURO         "\033[1;33m"
+#define COR_JOGADOR      "\033[1;97m"
+#define COR_PAREDE       "\033[34m"
+#define COR_PISTA        "\033[1;95m"
+#define COR_COMPUTADOR   "\033[1;96m"
+#define COR_ARQUIVO      "\033[1;94m"
+#define COR_PORTA        "\033[1;91m"
+#define COR_PORTA_ABERTA "\033[1;92m"
 
 #define SIMBOLO_JOGADOR  "●"
 #define SIMBOLO_PAREDE   "██"
 #define SIMBOLO_CHAO     "· "
 
-/* Molduras (largura interna: 50 caracteres) */
 #define BARRA_DUPLA  "══════════════════════════════════════════════════"
 #define BARRA_FINA   "──────────────────────────────────────────────────"
 #define CAIXA_TOPO   " " COR_BORDA "╔" BARRA_DUPLA "╗" COR_RESET "\n"
@@ -224,1053 +100,1613 @@
 #define CAIXA_DIR    COR_BORDA "║" COR_RESET "\n"
 #define LINHA_FINA   " " COR_BORDA BARRA_FINA COR_RESET "\n"
 
+/* ============================================================================
+ * 2. TIPOS DO JOGO
+ * ========================================================================== */
+
+/* Telas do jogo: o jogo e uma maquina de estados guiada por este enum. */
+typedef enum {
+    TELA_MENU,
+    TELA_INSTRUCOES,
+    TELA_MAPA,
+    TELA_INFO,              /* pistas e telas so de leitura          */
+    TELA_DESAFIO,           /* perguntas de computadores e arquivos  */
+    TELA_INVENTARIO,
+    TELA_CHAVE,             /* chave obtida + licao da missao        */
+    TELA_PORTA_FINAL,
+    TELA_VITORIA,
+    TELA_CONFIRMAR_SAIDA,
+    TELA_ENCERRAR
+} EstadoTela;
+
+/* Fases: as tres missoes e a sala de saida. */
+typedef enum {
+    FASE_VERDADE,
+    FASE_SAIDA,
+    TOTAL_FASES
+} FaseJogo;
+
+#define TOTAL_MISSOES FASE_SAIDA   /* as fases antes da saida sao missoes */
+
+/* Tipo de cada objeto do mapa: define como ele e desenhado e usado. */
+typedef enum {
+    OBJ_PISTA,
+    OBJ_COMPUTADOR,
+    OBJ_ARQUIVO,
+    OBJ_PORTA,              /* porta interna: abre ao concluir a missao */
+    OBJ_CHAVE,              /* aparece ao concluir a missao             */
+    OBJ_PORTA_FINAL         /* exige todas as chaves                    */
+} TipoObjeto;
+
+/* Formato da resposta esperada em cada desafio. */
+typedef enum {
+    DESAFIO_VERDADEIRO_FALSO,
+    DESAFIO_MULTIPLA_ESCOLHA,
+    DESAFIO_CODIGO
+} TipoDesafio;
+
+/* Resultado da correcao de uma resposta. */
+typedef enum {
+    RESPOSTA_ERRADA,
+    RESPOSTA_CERTA,
+    RESPOSTA_INCOMPLETA     /* codigo de acesso ainda sendo digitado */
+} ResultadoResposta;
+
+/* Tom da mensagem do rodape (define a cor). */
+typedef enum {
+    TOM_NEUTRO,
+    TOM_SUCESSO,
+    TOM_AVISO,
+    TOM_ERRO
+} TomMensagem;
+
+/* Identificador de cada objeto: indice no vetor OBJETOS. */
+typedef enum {
+    ID_F1_PISTA, ID_F1_C1, ID_F1_C2, ID_F1_PORTA, ID_F1_CHAVE,
+    ID_PORTA_FINAL,
+    TOTAL_OBJETOS
+} IdObjeto;
+
+/*
+ * union GabaritoDesafio: guarda a resposta certa de um desafio.
+ * Cada desafio usa UM so campo, conforme o seu TipoDesafio; por isso a union
+ * economiza memoria (os campos ocupam o mesmo espaco).
+ */
+typedef union {
+    char letra;                    /* DESAFIO_VERDADEIRO_FALSO: 'V' ou 'F'  */
+    int  opcao;                    /* DESAFIO_MULTIPLA_ESCOLHA: 1, 2, 3...  */
+    char codigo[TAM_CODIGO];       /* DESAFIO_CODIGO: ex. "2048"            */
+} GabaritoDesafio;
+
+/* Desafio: uma pergunta com contexto, alternativas, resposta e pontuacao. */
+typedef struct {
+    TipoDesafio     tipo;
+    char            contexto[MAX_LINHAS_TEXTO][TAM_LINHA];
+    char            pergunta[TAM_LINHA];
+    char            alternativas[MAX_ALTERNATIVAS][TAM_ALTERNATIVA];
+    GabaritoDesafio gabarito;
+    int             pontos;        /* ganhos ao acertar        */
+    int             penalidade;    /* perdidos a cada erro     */
+    char            explicacaoErro[TAM_EXPLICACAO];
+} Desafio;
+
+/* Objeto do mapa: posicao, regras de acesso, textos e desafios. */
+typedef struct {
+    FaseJogo   fase;
+    TipoObjeto tipo;
+    int        linha, coluna;
+    char       rotulo[TAM_ROTULO];        /* largura no mapa = strlen(rotulo) */
+    int        obrigatorio;               /* precisa ser resolvido na missao? */
+    int        requisito;                 /* objeto a resolver antes          */
+    char       objetivo[TAM_LINHA];       /* texto do "Objetivo:" no mapa     */
+    char       mensagemBloqueio[TAM_EXPLICACAO];
+    char       titulo[TAM_TITULO];
+    char       texto[MAX_LINHAS_TEXTO][TAM_LINHA];   /* objetos de leitura    */
+    char       itemColetado[TAM_LINHA];   /* vai para o inventario            */
+    Desafio    desafios[MAX_DESAFIOS_OBJETO];
+} ObjetoMapa;
+
+/* Missao: dados gerais de cada fase (titulo, chave, bonus e licao). */
+typedef struct {
+    char titulo[TAM_TITULO];
+    char tema[TAM_LINHA];
+    char nomeChave[TAM_TITULO];
+    int  bonusChave;
+    char licao[MAX_LINHAS_TEXTO][TAM_LINHA];
+} Missao;
+
+/* Jogador: identificacao, pontuacao e chaves. */
+typedef struct {
+    char nome[TAM_NOME + 1];
+    int  pontosAcertos;
+    int  pontosPenalidade;
+    int  bonusChaves;
+    int  acertos;
+    int  erros;
+    int  chaves[TOTAL_MISSOES];          /* 1 = chave obtida */
+} Jogador;
+
+/* Estado completo da partida (uma unica variavel global, abaixo). */
+typedef struct {
+    EstadoTela  tela;
+    EstadoTela  origemSaida;             /* de onde veio o pedido de sair   */
+    FaseJogo    fase;
+    int         jogadorLinha, jogadorColuna;
+    int         objetoAtual;             /* objeto aberto na tela           */
+    int         visitado[TOTAL_OBJETOS]; /* objetos de leitura ja vistos    */
+    int         progresso[TOTAL_OBJETOS];/* desafios ja acertados           */
+    char        codigoDigitado[TAM_CODIGO];
+    char        mensagem[TAM_MENSAGEM];
+    TomMensagem tomMensagem;
+    Jogador     jogador;
+} JogoEstado;
+
+/* ============================================================================
+ * 3. DADOS DO JOGO
+ * Mapas em MATRIZES de caracteres e missoes em VETORES DE STRUCTS.
+ * Para mudar uma pergunta, uma alternativa ou a pontuacao, basta editar
+ * estes dados: as funcoes do jogo nao precisam ser alteradas.
+ * ========================================================================== */
+
+/* '#' = parede, '.' = chao. Objetos sao desenhados por cima (vetor OBJETOS). */
+static const char MAPAS[TOTAL_FASES][ALTURA_MAPA][LARGURA_MAPA + 1] = {
+    {   /* Missao 1 - Central da Verdade */
+        "########################",
+        "#..............#.......#",
+        "#.####.........#.......#",
+        "#.#....................#",
+        "#.#............#.......#",
+        "#..............#.......#",
+        "########################"
+    },
+    {   /* Fase Final - Saida */
+        "########################",
+        "#......................#",
+        "#.######...######......#",
+        "#......................#",
+        "#......................#",
+        "#......................#",
+        "########################"
+    }
+};
+
+/* Dados gerais de cada missao. */
+static const Missao MISSOES[TOTAL_MISSOES] = {
+    {
+        "NEXUS | FASE 1 de 3 - CENTRAL DA VERDADE",
+        "informacoes falsas (alucinacao)",
+        "CHAVE DA VERDADE", 20,
+        { "Uma IA pode \"alucinar\" e afirmar algo falso com",
+          "confianca. Sempre confira as respostas com fontes",
+          "e informacoes confiaveis." }
+    }
+};
+
+/* Todos os objetos do jogo, com suas perguntas, respostas e pontuacao. */
+static const ObjetoMapa OBJETOS[TOTAL_OBJETOS] = {
+
+    /* ------------------------- MISSAO 1: VERDADE ------------------------- */
+    [ID_F1_PISTA] = {
+        .fase = FASE_VERDADE, .tipo = OBJ_PISTA, .linha = 1, .coluna = 7,
+        .rotulo = "?", .obrigatorio = 1, .requisito = SEM_REQUISITO,
+        .objetivo = "explore a sala e encontre a pista (?).",
+        .titulo = "PISTA ENCONTRADA!",
+        .texto = { "Um bilhete do tecnico de plantao diz:", "",
+                   "  \"O servidor principal foi desligado as 22h.\"", "",
+                   "Guarde essa informacao: a IA NEXUS pode afirmar o",
+                   "contrario. Quando uma IA afirma algo falso como se",
+                   "fosse verdade, chamamos isso de ALUCINACAO." }
+    },
+    [ID_F1_C1] = {
+        .fase = FASE_VERDADE, .tipo = OBJ_COMPUTADOR, .linha = 4, .coluna = 6,
+        .rotulo = "C1", .obrigatorio = 1, .requisito = ID_F1_PISTA,
+        .objetivo = "investigue o computador C1.",
+        .mensagemBloqueio = "O computador C1 esta bloqueado. Encontre a pista (?) primeiro.",
+        .titulo = "COMPUTADOR C1 - AFIRMACOES DA IA NEXUS",
+        .desafios = {
+            { .tipo = DESAFIO_VERDADEIRO_FALSO,
+              .contexto = { "Pista: \"O servidor principal foi desligado as 22h.\"", "",
+                            "A IA NEXUS afirma:",
+                            "  p: \"O servidor principal esta ligado.\"" },
+              .pergunta = "Qual o valor logico de p?",
+              .gabarito = { .letra = 'F' }, .pontos = 10, .penalidade = 5,
+              .explicacaoErro = "A pista diz que o servidor foi DESLIGADO, entao p e Falsa." },
+            { .tipo = DESAFIO_VERDADEIRO_FALSO,
+              .contexto = { "Voce ja sabe que p e Falsa.", "",
+                            "  ~p: \"Nao e verdade que o servidor principal",
+                            "       esta ligado.\"" },
+              .pergunta = "Qual o valor logico de ~p (negacao de p)?",
+              .gabarito = { .letra = 'V' }, .pontos = 10, .penalidade = 5,
+              .explicacaoErro = "A negacao inverte o valor: se p = F, entao ~p = V." }
+        }
+    },
+    [ID_F1_C2] = {
+        .fase = FASE_VERDADE, .tipo = OBJ_COMPUTADOR, .linha = 5, .coluna = 9,
+        .rotulo = "C2", .obrigatorio = 1, .requisito = ID_F1_C1,
+        .objetivo = "corrija o filtro de confianca do computador C2.",
+        .mensagemBloqueio = "Acesso negado ao C2. Primeiro corrija as afirmacoes do C1.",
+        .titulo = "COMPUTADOR C2 - FILTRO DE CONFIANCA",
+        .desafios = {
+            { .tipo = DESAFIO_VERDADEIRO_FALSO,
+              .contexto = { "Resposta CONFIAVEL = p ^ q  (em C: p && q)",
+                            "  p = \"a resposta cita uma fonte\"",
+                            "  q = \"o dado confere com as pistas\"", "",
+                            "Tabela-verdade, linha 1:  p = V  e  q = V" },
+              .pergunta = "Quanto vale p ^ q nessa linha?",
+              .gabarito = { .letra = 'V' }, .pontos = 5, .penalidade = 3,
+              .explicacaoErro = "p ^ q so e V quando p E q sao V ao mesmo tempo." },
+            { .tipo = DESAFIO_VERDADEIRO_FALSO,
+              .contexto = { "Resposta CONFIAVEL = p ^ q  (em C: p && q)", "",
+                            "Tabela-verdade, linha 2:  p = V  e  q = F" },
+              .pergunta = "Quanto vale p ^ q nessa linha?",
+              .gabarito = { .letra = 'F' }, .pontos = 5, .penalidade = 3,
+              .explicacaoErro = "p ^ q so e V quando p E q sao V ao mesmo tempo." },
+            { .tipo = DESAFIO_VERDADEIRO_FALSO,
+              .contexto = { "Resposta CONFIAVEL = p ^ q  (em C: p && q)", "",
+                            "Tabela-verdade, linha 3:  p = F  e  q = V" },
+              .pergunta = "Quanto vale p ^ q nessa linha?",
+              .gabarito = { .letra = 'F' }, .pontos = 5, .penalidade = 3,
+              .explicacaoErro = "p ^ q so e V quando p E q sao V ao mesmo tempo." },
+            { .tipo = DESAFIO_VERDADEIRO_FALSO,
+              .contexto = { "Resposta CONFIAVEL = p ^ q  (em C: p && q)", "",
+                            "Tabela-verdade, linha 4:  p = F  e  q = F" },
+              .pergunta = "Quanto vale p ^ q nessa linha?",
+              .gabarito = { .letra = 'F' }, .pontos = 5, .penalidade = 3,
+              .explicacaoErro = "p ^ q so e V quando p E q sao V ao mesmo tempo." }
+        }
+    },
+    [ID_F1_PORTA] = {
+        .fase = FASE_VERDADE, .tipo = OBJ_PORTA, .linha = 3, .coluna = 15,
+        .rotulo = "D", .obrigatorio = 0, .requisito = SEM_REQUISITO,
+        .mensagemBloqueio = "Porta D trancada: ela so abre se C1 E C2 estiverem corrigidos."
+    },
+    [ID_F1_CHAVE] = {
+        .fase = FASE_VERDADE, .tipo = OBJ_CHAVE, .linha = 2, .coluna = 19,
+        .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
+    },
+
+    /* ---------------------------- FASE FINAL ----------------------------- */
+    [ID_PORTA_FINAL] = {
+        .fase = FASE_SAIDA, .tipo = OBJ_PORTA_FINAL, .linha = 3, .coluna = 23,
+        .rotulo = "D", .obrigatorio = 0, .requisito = SEM_REQUISITO,
+        .objetivo = "va ate a porta D e abra a saida."
+    }
+};
+
+/*
+ * ESTADO GLOBAL DA PARTIDA
+ * Todas as funcoes do jogo leem e alteram esta mesma variavel. Assim o
+ * estado da partida e compartilhado entre as funcoes sem passar enderecos
+ * de memoria (ponteiros), que ficam fora do escopo desta unidade.
+ */
+JogoEstado estado;
+
+/* ============================================================================
+ * 4. PROTOTIPOS
+ * ========================================================================== */
+
+/* Terminal e leitura de teclas */
+void prepararTerminal(void);
+void limparTela(void);
+int  lerTeclaBruta(void);
+char lerTeclaValida(const char teclasAceitas[]);
+int  contemTecla(const char teclasAceitas[], char tecla);
+void exibirTeclasAceitas(const char teclasAceitas[]);
+void descartarRestoDaLinha(void);
+
+/* Strings e textos (string.h com controle de limites) */
+void copiarTextoSeguro(char destino[], const char origem[], int tamanho);
+void converterParaMaiusculas(char texto[]);
+int  textoTerminado(const char texto[], int tamanho);
+int  contarLinhasUsadas(const char linhas[][TAM_LINHA], int maximo);
+void exibirLinhas(const char linhas[][TAM_LINHA], int maximo);
+
+/* Validacao e consulta dos dados das missoes */
+int  validarDadosDoJogo(void);
+int  validarDesafio(int idObjeto, int indiceDesafio);
+int  contarDesafios(int idObjeto);
+int  contarAlternativas(int idObjeto, int indiceDesafio);
+
+/* Estado da partida e jogador */
+void reiniciarPartida(void);
+void lerNomeJogador(void);
+void definirMensagem(TomMensagem tom, const char texto[]);
+
+/* Regras do mapa e dos objetos */
+int  objetoResolvido(int id);
+int  missaoConcluida(FaseJogo fase);
+int  objetoVisivel(int id);
+int  portaAberta(int id);
+int  objetoNaCelula(int linha, int coluna);
+int  celulaLivre(int linha, int coluna);
+int  buscarObjetoProximo(void);
+void copiarObjetivo(char destino[], int tamanho);
+void copiarTituloFase(FaseJogo fase, char destino[], int tamanho);
+
+/* Acoes do jogador */
+void moverJogador(char tecla);
+void interagir(void);
+void coletarChave(int id);
+void avancarFase(void);
+
+/* Desafios: correcao e pontuacao */
+int  indiceDesafioAtual(void);
+void processarResposta(char tecla);
+ResultadoResposta corrigirResposta(int idObjeto, int indiceDesafio, char tecla);
+void registrarResultado(int idObjeto, int indiceDesafio, int correta);
+int  contarChaves(const int chaves[], int quantidade);
+int  calcularPontuacaoFinal(void);
+int  calcularPontuacaoMaxima(void);
+void classificarDesempenho(int pontuacao, int maxima, char buffer[], int tamanho);
+
+/* Telas */
+void desenharTela(void);
+void exibirCabecalhoFase(void);
+void exibirMenu(void);
+void exibirInstrucoes(void);
+void exibirMapa(void);
+void exibirObjetoNoMapa(int id, int posicaoRotulo);
+void exibirInfo(void);
+void exibirDesafio(void);
+void exibirInventario(void);
+void exibirChaveObtida(void);
+void exibirPortaFinal(void);
+void exibirVitoria(void);
+void exibirConfirmacaoSaida(void);
+void exibirRodape(void);
+void montarTeclasAceitas(char teclas[], int tamanho);
+
+/* Processamento das teclas por tela */
+void processarTecla(char tecla);
+void processarMenuPrincipal(char tecla);
+void processarMapa(char tecla);
+void processarVitoria(char tecla);
+void processarConfirmacaoSaida(char tecla);
+
+/* ============================================================================
+ * 5. MAIN: GAME LOOP
+ * A cada volta: desenha a tela, mostra o rodape, le uma tecla VALIDA e
+ * processa a tecla. Repete ate o jogador escolher sair.
+ * ========================================================================== */
 int main(void) {
-    /* ---------------- Estado do jogador ---------------- */
-    int jogadorLinha = INICIO_LINHA;     /* posicao atual no mapa           */
-    int jogadorColuna = INICIO_COLUNA;
-    int faseAtual = FASE_INICIAL;        /* fase em que o jogador esta      */
-    int chaveDaVerdade = 0;              /* 1 = chave obtida, 0 = nao       */
-    int chaveDaPrivacidade = 0;
-    int chaveDaJustica = 0;
-    int respostasIncorretas = 0;         /* usado no resumo final           */
-
-    /* ---------------- Progresso da Fase 1 ---------------- */
-    int pistaEncontrada = 0;             /* jogador ja leu a pista?         */
-    int etapaComputador1 = 0;            /* 0 = julgar p, 1 = julgar ~p     */
-    int linhaTabela = 0;                 /* linha atual da tabela no C2     */
-    int computador1Resolvido = 0;
-    int computador2Resolvido = 0;
-    int portaAberta = 0;                 /* porta D: C1 E C2 resolvidos     */
-
-    /* ---------------- Progresso da Fase 2 ---------------- */
-    int codigoEncontrado = 0;            /* jogador guardou o codigo?       */
-    int codigoDigitado = 0;              /* numero formado pelos digitos    */
-    int digitosDigitados = 0;            /* quantos digitos ja foram teclados */
-
-    /* ---------------- Progresso da Fase 3 ---------------- */
-    int pista3Encontrada = 0;
-    int resultadosVistos = 0;            /* jogador ja viu o computador C2? */
-
-    /* ---------------- Controle do jogo ---------------- */
-    int telaAtual = TELA_MENU;           /* tela exibida neste momento      */
-    int telaRetorno = TELA_MAPA;         /* para onde o aviso de privacidade volta */
-    int origemConfirmacao = TELA_MENU;   /* de onde veio o pedido de saida  */
-    int reiniciarJogo = 0;               /* 1 = zerar o progresso do jogo   */
-    int mensagem = MSG_NENHUMA;          /* mensagem do rodape              */
-
-    /* ---------------- Entrada do usuario ---------------- */
-    int teclaLida;                       /* codigo lido por _getch()        */
-    char tecla = ' ';                    /* tecla ja convertida p/ maiuscula */
-    int entradaValida;
-    int tentativasInvalidas;
-
-    /* ---------------- Movimento e desenho do mapa ---------------- */
-    int destinoLinha = INICIO_LINHA;     /* para onde o jogador quer ir     */
-    int destinoColuna = INICIO_COLUNA;
-    int tentouMover = 0;                 /* ultima tecla foi W, A, S ou D?  */
-    int passo;                           /* 0 = checar colisao, 1 = desenhar */
-    int linha, coluna;
-    char celula;                         /* simbolo calculado da posicao    */
-    char celulaDestino = CHAO;           /* simbolo na casa de destino      */
-
-    /* ---------------- Interacao e computadores ---------------- */
-    int objeto, objetoProximo;
-    int objetoLinha, objetoColuna, objetoLargura;
-    int objetoAtivo, pertoDoObjeto;
-    char respostaEsperada;
-    int linhaExibida, valorP, valorQ;    /* linhas da tabela-verdade        */
-    int todasAsChaves;                   /* 1 = as tres chaves foram obtidas */
-
-    /* ---------------- Preparacao do terminal (aparencia) ---------------- */
-    system("chcp 65001 > nul");   /* terminal passa a exibir Unicode (UTF-8)    */
-    system("");                   /* garante o suporte a cores ANSI no Windows  */
-
-    /* ========================================================================
-     * GAME LOOP: repete ate o jogador escolher sair
-     * ====================================================================== */
-    while (telaAtual != TELA_ENCERRAR) {
-
-        /* ------------------------------------------------------------------
-         * (A) REINICIO DO JOGO
-         * Um unico bloco zera o progresso. E usado tanto por "Iniciar jogo"
-         * quanto por "Jogar novamente" (evita repetir codigo - DRY).
-         * ---------------------------------------------------------------- */
-        if (reiniciarJogo) {
-            jogadorLinha = INICIO_LINHA;
-            jogadorColuna = INICIO_COLUNA;
-            destinoLinha = jogadorLinha;
-            destinoColuna = jogadorColuna;
-            faseAtual = FASE_INICIAL;
-            chaveDaVerdade = 0;
-            chaveDaPrivacidade = 0;
-            chaveDaJustica = 0;
-            respostasIncorretas = 0;
-            pistaEncontrada = 0;
-            etapaComputador1 = 0;
-            linhaTabela = 0;
-            computador1Resolvido = 0;
-            computador2Resolvido = 0;
-            portaAberta = 0;
-            codigoEncontrado = 0;
-            codigoDigitado = 0;
-            digitosDigitados = 0;
-            pista3Encontrada = 0;
-            resultadosVistos = 0;
-            tentouMover = 0;
-            mensagem = MSG_NENHUMA;
-            reiniciarJogo = 0;
-        }
-
-        todasAsChaves = chaveDaVerdade && chaveDaPrivacidade && chaveDaJustica;
-
-        /* ------------------------------------------------------------------
-         * (B) DESENHO DA TELA ATUAL
-         * ---------------------------------------------------------------- */
-        system("cls");   /* limpa a tela do terminal */
-
-        /* Barra de status: aparece em todas as telas de jogo */
-        if (telaAtual != TELA_MENU && telaAtual != TELA_INSTRUCOES &&
-            telaAtual != TELA_VITORIA && telaAtual != TELA_CONFIRMAR_SAIDA) {
-            printf(CAIXA_TOPO);
-            if (faseAtual == FASE_VERDADE) {
-                printf(CAIXA_ESQ COR_TITULO "  %-48s" COR_RESET CAIXA_DIR,
-                       "NEXUS | FASE 1 - CENTRAL DA VERDADE");
-            } else if (faseAtual == FASE_PRIVACIDADE) {
-                printf(CAIXA_ESQ COR_TITULO "  %-48s" COR_RESET CAIXA_DIR,
-                       "NEXUS | FASE 2 - SETOR DE PRIVACIDADE");
-            } else if (faseAtual == FASE_JUSTICA) {
-                printf(CAIXA_ESQ COR_TITULO "  %-48s" COR_RESET CAIXA_DIR,
-                       "NEXUS | FASE 3 - NUCLEO DA JUSTICA");
-            } else {
-                printf(CAIXA_ESQ COR_TITULO "  %-48s" COR_RESET CAIXA_DIR,
-                       "NEXUS | FASE FINAL - SAIDA DO SISTEMA");
-            }
-            printf(CAIXA_ESQ "  Chaves: " COR_OURO "%d/%d" COR_RESET "%37s" CAIXA_DIR,
-                   chaveDaVerdade + chaveDaPrivacidade + chaveDaJustica, TOTAL_CHAVES, "");
-            printf(CAIXA_BASE);
-        }
-
-        if (telaAtual == TELA_MENU) {
-            /* ---------- MENU INICIAL (US01) ---------- */
-            printf(CAIXA_TOPO);
-            printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR,
-                   "     _   _  _____ __  __ _   _  ____  ");
-            printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR,
-                   "    | \\ | || ____|\\ \\/ /| | | |/ ___| ");
-            printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR,
-                   "    |  \\| ||  _|   \\  / | | | |\\___ \\ ");
-            printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR,
-                   "    | |\\  || |___  /  \\ | |_| | ___) |");
-            printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR,
-                   "    |_| \\_||_____|/_/\\_\\ \\___/ |____/ ");
-            printf(CAIXA_BASE);
-            printf("  Voce esta preso em um sistema digital controlado\n");
-            printf("  por uma Inteligencia Artificial chamada NEXUS.\n");
-            printf("  Corrija os erros do sistema e reuna as tres chaves\n");
-            printf("  para escapar.\n\n");
-            printf("    " COR_TECLA "[1]" COR_RESET " INICIAR JOGO\n");
-            printf("    " COR_TECLA "[2]" COR_RESET " INSTRUCOES\n");
-            printf("    " COR_TECLA "[3]" COR_RESET " SAIR\n");
-
-        } else if (telaAtual == TELA_INSTRUCOES) {
-            /* ---------- INSTRUCOES (US02) ---------- */
-            printf(CAIXA_TOPO);
-            printf(CAIXA_ESQ COR_TITULO "  %-48s" COR_RESET CAIXA_DIR, "INSTRUCOES");
-            printf(CAIXA_BASE);
-            printf("  Basta apertar a tecla (nao e preciso apertar ENTER).\n\n");
-            printf("    W - Cima            S - Baixo\n");
-            printf("    A - Esquerda        D - Direita\n");
-            printf("    E - Interagir com um objeto proximo\n");
-            printf("    I - Inventario\n");
-            printf("    Q - Sair\n\n");
-            printf("  Simbolos do mapa:\n");
-            printf("    " COR_JOGADOR SIMBOLO_JOGADOR COR_RESET " jogador   "
-                   COR_PAREDE SIMBOLO_PAREDE COR_RESET " parede   "
-                   COR_DIM "·" COR_RESET " chao   "
-                   COR_PISTA "?" COR_RESET " pista\n");
-            printf("    " COR_COMPUTADOR "C" COR_RESET " computador   "
-                   COR_ARQUIVO "A" COR_RESET " arquivo   "
-                   COR_PORTA "D" COR_RESET " porta   "
-                   COR_OURO "K" COR_RESET " chave\n\n");
-            printf("  Objetivo: passe pelas tres fases, corrija os erros da\n");
-            printf("  IA, reuna as tres chaves e abra a porta de saida.\n\n");
-            printf("  " COR_TECLA "[Qualquer tecla]" COR_RESET " Voltar ao menu\n");
-
-        } else if (telaAtual == TELA_MAPA) {
-            /* ---------- MAPA (US03 e US04) ---------- */
-            /* Objetivo atual: muda conforme a fase e o progresso */
-            printf("  " COR_TITULO "Objetivo: " COR_RESET);
-            if (faseAtual == FASE_VERDADE) {
-                if (!pistaEncontrada) {
-                    printf("explore a sala e encontre a pista (?).\n\n");
-                } else if (!computador1Resolvido) {
-                    printf("investigue o computador C1.\n\n");
-                } else if (!computador2Resolvido) {
-                    printf("corrija o filtro do computador C2.\n\n");
-                } else {
-                    printf("a porta D esta aberta! Pegue a chave K.\n\n");
-                }
-            } else if (faseAtual == FASE_PRIVACIDADE) {
-                if (!codigoEncontrado) {
-                    printf("procure o codigo de acesso nos arquivos (A).\n\n");
-                } else {
-                    printf("use o codigo no computador bloqueado (C).\n\n");
-                }
-            } else if (faseAtual == FASE_JUSTICA) {
-                if (!pista3Encontrada) {
-                    printf("encontre a pista (?).\n\n");
-                } else if (!resultadosVistos) {
-                    printf("veja os resultados no computador C2.\n\n");
-                } else {
-                    printf("corrija o sistema de decisao no computador C1.\n\n");
-                }
-            } else {
-                printf("va ate a porta D e abra a saida.\n\n");
-            }
-
-            /*
-             * O mapa e percorrido DUAS vezes com as MESMAS regras (DRY):
-             *   passo 0 -> descobre o simbolo da casa de destino e move o
-             *              jogador se ela estiver livre (colisao);
-             *   passo 1 -> desenha o mapa na tela.
-             */
-            for (passo = 0; passo < 2; passo++) {
-                for (linha = 0; linha < ALTURA_MAPA; linha++) {
-                    if (passo == 1) {
-                        printf("   ");
-                    }
-                    for (coluna = 0; coluna < LARGURA_MAPA; coluna++) {
-                        /* Regras do mapa: qual simbolo existe nesta posicao? */
-                        if (faseAtual == FASE_SAIDA &&
-                            linha == PORTA_FINAL_LINHA && coluna == PORTA_FINAL_COLUNA) {
-                            celula = PORTA;                       /* porta final na borda */
-                        } else if (linha == 0 || linha == ALTURA_MAPA - 1 ||
-                                   coluna == 0 || coluna == LARGURA_MAPA - 1) {
-                            celula = PAREDE;                      /* bordas */
-
-                        } else if (faseAtual == FASE_VERDADE) {
-                            if ((linha == 2 && coluna >= 2 && coluna <= 5) ||
-                                (coluna == 2 && linha >= 3 && linha <= 4)) {
-                                celula = PAREDE;
-                            } else if (linha == PORTA_LINHA && coluna == PORTA_COLUNA) {
-                                celula = portaAberta ? PORTA_ABERTA : PORTA;
-                            } else if (coluna == COLUNA_DIVISORIA) {
-                                celula = PAREDE;
-                            } else if (linha == PISTA_LINHA && coluna == PISTA_COLUNA && !pistaEncontrada) {
-                                celula = PISTA;
-                            } else if (linha == C1_LINHA && coluna == C1_COLUNA) {
-                                celula = COMPUTADOR;
-                            } else if (linha == C1_LINHA && coluna == C1_COLUNA + 1) {
-                                celula = '1';
-                            } else if (linha == C2_LINHA && coluna == C2_COLUNA) {
-                                celula = COMPUTADOR;
-                            } else if (linha == C2_LINHA && coluna == C2_COLUNA + 1) {
-                                celula = '2';
-                            } else if (linha == CHAVE_LINHA && coluna == CHAVE_COLUNA && !chaveDaVerdade) {
-                                celula = CHAVE;
-                            } else {
-                                celula = CHAO;
-                            }
-
-                        } else if (faseAtual == FASE_PRIVACIDADE) {
-                            if ((linha == 2 && coluna >= 2 && coluna <= 6) ||
-                                (linha == 2 && coluna >= 15 && coluna <= 19) ||
-                                (coluna == 19 && linha >= 3 && linha <= 4)) {
-                                celula = PAREDE;
-                            } else if (linha == A1_LINHA && coluna == A1_COLUNA) {
-                                celula = ARQUIVO;
-                            } else if (linha == A1_LINHA && coluna == A1_COLUNA + 1) {
-                                celula = '1';
-                            } else if (linha == A2_LINHA && coluna == A2_COLUNA) {
-                                celula = ARQUIVO;
-                            } else if (linha == A2_LINHA && coluna == A2_COLUNA + 1) {
-                                celula = '2';
-                            } else if (linha == CB_LINHA && coluna == CB_COLUNA) {
-                                celula = COMPUTADOR;
-                            } else {
-                                celula = CHAO;
-                            }
-
-                        } else if (faseAtual == FASE_JUSTICA) {
-                            if ((linha == 2 && coluna >= 2 && coluna <= 5) ||
-                                (linha == 3 && coluna >= 13 && coluna <= 16)) {
-                                celula = PAREDE;
-                            } else if (linha == PISTA3_LINHA && coluna == PISTA3_COLUNA && !pista3Encontrada) {
-                                celula = PISTA;
-                            } else if (linha == DECISAO_LINHA && coluna == DECISAO_COLUNA) {
-                                celula = COMPUTADOR;
-                            } else if (linha == DECISAO_LINHA && coluna == DECISAO_COLUNA + 1) {
-                                celula = '1';
-                            } else if (linha == RESULTADOS_LINHA && coluna == RESULTADOS_COLUNA) {
-                                celula = COMPUTADOR;
-                            } else if (linha == RESULTADOS_LINHA && coluna == RESULTADOS_COLUNA + 1) {
-                                celula = '2';
-                            } else {
-                                celula = CHAO;
-                            }
-
-                        } else {   /* FASE_SAIDA */
-                            if ((linha == 2 && coluna >= 2 && coluna <= 7) ||
-                                (linha == 2 && coluna >= 11 && coluna <= 16)) {
-                                celula = PAREDE;
-                            } else {
-                                celula = CHAO;
-                            }
-                        }
-
-                        if (passo == 0) {
-                            /* guarda o simbolo da casa para onde o jogador quer ir */
-                            if (linha == destinoLinha && coluna == destinoColuna) {
-                                celulaDestino = celula;
-                            }
-                        } else {
-                            /* desenha (o jogador aparece por cima do chao) */
-                            if (linha == jogadorLinha && coluna == jogadorColuna) {
-                                printf(COR_JOGADOR SIMBOLO_JOGADOR COR_RESET " ");
-                            } else if (celula == PAREDE) {
-                                printf(COR_PAREDE SIMBOLO_PAREDE COR_RESET);
-                            } else if (celula == CHAO) {
-                                printf(COR_DIM SIMBOLO_CHAO COR_RESET);
-                            } else if (celula == PISTA) {
-                                printf(COR_PISTA "%c " COR_RESET, celula);
-                            } else if (celula == CHAVE) {
-                                printf(COR_OURO "%c " COR_RESET, celula);
-                            } else if (celula == PORTA) {
-                                printf(COR_PORTA "%c " COR_RESET, celula);
-                            } else if (celula == PORTA_ABERTA) {
-                                printf(COR_PORTA_ABERTA "%c " COR_RESET, celula);
-                            } else if (celula == ARQUIVO ||
-                                       (celula >= '1' && celula <= '2' &&
-                                        faseAtual == FASE_PRIVACIDADE)) {
-                                /* 'A' e o numero que vem depois dele (A1, A2) */
-                                printf(COR_ARQUIVO "%c " COR_RESET, celula);
-                            } else {
-                                /* 'C' e o numero que vem depois dele (C1, C2) */
-                                printf(COR_COMPUTADOR "%c " COR_RESET, celula);
-                            }
-                        }
-                    }
-                    if (passo == 1) {
-                        printf("\n");
-                    }
-                }
-
-                /* Fim do passo 0: aplica o movimento (nao atravessa obstaculos) */
-                if (passo == 0 && tentouMover) {
-                    if (celulaDestino == CHAO || celulaDestino == PORTA_ABERTA) {
-                        jogadorLinha = destinoLinha;
-                        jogadorColuna = destinoColuna;
-                    } else {
-                        mensagem = MSG_PAREDE;
-                    }
-                    tentouMover = 0;
-                }
-            }
-
-            printf("\n  " COR_JOGADOR SIMBOLO_JOGADOR COR_RESET " voce  "
-                   COR_PAREDE SIMBOLO_PAREDE COR_RESET " parede  "
-                   COR_PISTA "?" COR_RESET " pista  "
-                   COR_COMPUTADOR "C" COR_RESET " computador  "
-                   COR_ARQUIVO "A" COR_RESET " arquivo\n");
-            printf("  " COR_PORTA "D" COR_RESET " porta  "
-                   COR_PORTA_ABERTA "/" COR_RESET " porta aberta  "
-                   COR_OURO "K" COR_RESET " chave\n");
-            printf(LINHA_FINA);
-            printf("  " COR_TECLA "[W A S D]" COR_RESET " mover  " COR_TECLA "[E]" COR_RESET " interagir  " COR_TECLA "[I]" COR_RESET " inventario  " COR_TECLA "[Q]" COR_RESET " sair\n");
-
-        } else if (telaAtual == TELA_PISTA) {
-            /* ---------- FASE 1: PISTA (US05) ---------- */
-            printf("  " COR_OK "PISTA ENCONTRADA!" COR_RESET "\n\n");
-            printf("  Um bilhete do tecnico de plantao diz:\n\n");
-            printf("     \"O servidor principal foi desligado as 22h.\"\n\n");
-            printf("  Guarde essa informacao: a IA NEXUS pode afirmar o\n");
-            printf("  contrario. Quando uma IA afirma algo falso como se\n");
-            printf("  fosse verdade, chamamos isso de ALUCINACAO.\n\n");
-            printf("  Investigue o computador C1.\n\n");
-            printf("  " COR_TECLA "[E]" COR_RESET " Continuar\n");
-
-        } else if (telaAtual == TELA_COMPUTADOR1) {
-            /* ---------- FASE 1: COMPUTADOR C1 - afirmacoes da IA (US06) ---------- */
-            printf("  " COR_TITULO "COMPUTADOR C1 - AFIRMACOES DA IA NEXUS" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Pista: \"O servidor principal foi desligado as 22h.\"\n\n");
-            printf("  A IA NEXUS afirma:\n");
-            printf("   p : \"O servidor principal esta ligado.\"\n");
-            printf("       Valor logico: %c\n", etapaComputador1 > 0 ? 'F' : '?');
-            printf("   ~p: \"Nao e verdade que o servidor principal\n");
-            printf("        esta ligado.\"\n");
-            printf("       Valor logico: %c\n\n", etapaComputador1 > 1 ? 'V' : '?');
-
-            if (etapaComputador1 == 0) {
-                printf("  Qual o valor logico de p?\n");
-                printf("  " COR_TECLA "[V]" COR_RESET " Verdadeiro  " COR_TECLA "[F]" COR_RESET " Falso  " COR_TECLA "[Q]" COR_RESET " Sair do computador\n");
-            } else if (etapaComputador1 == 1) {
-                printf("  Qual o valor logico de ~p (negacao de p)?\n");
-                printf("  " COR_TECLA "[V]" COR_RESET " Verdadeiro  " COR_TECLA "[F]" COR_RESET " Falso  " COR_TECLA "[Q]" COR_RESET " Sair do computador\n");
-            } else {
-                printf("  SISTEMA CORRIGIDO! A afirmacao p era uma ALUCINACAO:\n");
-                printf("  parecia certa, mas contradiz a pista.\n\n");
-                printf("  " COR_TECLA "[E]" COR_RESET " Voltar ao mapa\n");
-            }
-
-        } else if (telaAtual == TELA_COMPUTADOR2) {
-            /* ---------- FASE 1: COMPUTADOR C2 - filtro de confianca (US07) ---------- */
-            printf("  " COR_TITULO "COMPUTADOR C2 - FILTRO DE CONFIANCA" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Uma resposta da IA so e CONFIAVEL se:\n");
-            printf("    p = \"a resposta cita uma fonte\"\n");
-            printf("    q = \"o dado confere com as pistas\"\n");
-            printf("    confiavel = p ^ q   (conjuncao \"E\"; em C: p && q)\n\n");
-            printf("  Complete a ultima coluna da tabela-verdade:\n\n");
-            printf("       p | q | p ^ q\n");
-            printf("      ---+---+-------\n");
-            for (linhaExibida = 0; linhaExibida < LINHAS_TABELA; linhaExibida++) {
-                valorP = (linhaExibida < 2);           /* linhas 0 e 1: p = V */
-                valorQ = (linhaExibida % 2 == 0);      /* linhas pares: q = V */
-                printf("       %c | %c |   ", valorP ? 'V' : 'F', valorQ ? 'V' : 'F');
-                if (linhaExibida < linhaTabela) {
-                    printf("%c\n", (valorP && valorQ) ? 'V' : 'F');   /* ja respondida */
-                } else if (linhaExibida == linhaTabela) {
-                    printf("?   <- sua vez\n");
-                } else {
-                    printf("?\n");
-                }
-            }
-
-            if (linhaTabela < LINHAS_TABELA) {
-                printf("\n  Qual o valor de p ^ q nessa linha?\n");
-                printf("  " COR_TECLA "[V]" COR_RESET " Verdadeiro  " COR_TECLA "[F]" COR_RESET " Falso  " COR_TECLA "[Q]" COR_RESET " Sair do computador\n");
-            } else {
-                printf("\n  FILTRO CORRIGIDO! A porta D foi destrancada.\n\n");
-                printf("  " COR_TECLA "[E]" COR_RESET " Voltar ao mapa\n");
-            }
-
-        } else if (telaAtual == TELA_ARQUIVO) {
-            /* ---------- FASE 2: ARQUIVO A1 (US08 e US10) ---------- */
-            printf("  " COR_TITULO "ARQUIVO A1 - acesso_sistema.txt" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Conteudo do arquivo:\n");
-            printf("    Codigo de acesso: %d        " COR_OK "[NECESSARIO]" COR_RESET "\n", CODIGO_ACESSO);
-            printf("    CPF do funcionario: ***     " COR_ERRO "[DADO PESSOAL]" COR_RESET "\n");
-            printf("    Endereco residencial: ***   " COR_ERRO "[DADO PESSOAL]" COR_RESET "\n\n");
-            if (!codigoEncontrado) {
-                printf("  O que voce quer guardar para a missao?\n");
-                printf("    " COR_TECLA "[1]" COR_RESET " Apenas o codigo de acesso\n");
-                printf("    " COR_TECLA "[2]" COR_RESET " O arquivo inteiro, com os dados pessoais\n");
-                printf("    " COR_TECLA "[Q]" COR_RESET " Fechar o arquivo\n");
-            } else {
-                printf("  Codigo de acesso guardado: %d\n", CODIGO_ACESSO);
-                printf("  Os dados pessoais ficaram protegidos.\n\n");
-                printf("  " COR_TECLA "[E]" COR_RESET " Voltar ao mapa\n");
-            }
-
-        } else if (telaAtual == TELA_AVISO_PRIVACIDADE) {
-            /* ---------- FASE 2: AVISO DE PRIVACIDADE (US09) ---------- */
-            printf("  " COR_ERRO "!!! AVISO DE PRIVACIDADE !!!" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Voce tentou acessar DADOS PESSOAIS (CPF, endereco,\n");
-            printf("  telefone) que NAO sao necessarios para a missao.\n\n");
-            printf("  Um sistema de IA deve usar apenas os dados de que\n");
-            printf("  realmente precisa. Coletar dados pessoais sem\n");
-            printf("  necessidade coloca a privacidade das pessoas em risco.\n\n");
-            printf("  " COR_TECLA "[E]" COR_RESET " Entendido\n");
-
-        } else if (telaAtual == TELA_CODIGO) {
-            /* ---------- FASE 2: COMPUTADOR BLOQUEADO (US10 e US11) ---------- */
-            printf("  " COR_TITULO "COMPUTADOR C - SISTEMA BLOQUEADO" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Este computador guarda dados pessoais sem necessidade.\n");
-            printf("  Digite o codigo de acesso para desbloquear o sistema\n");
-            printf("  e ativar a protecao de dados.\n\n");
-            printf("  Codigo: [ ");
-            if (digitosDigitados > 0) {
-                printf("%0*d", digitosDigitados, codigoDigitado);   /* digitos ja teclados */
-            }
-            for (linhaExibida = digitosDigitados; linhaExibida < DIGITOS_CODIGO; linhaExibida++) {
-                printf("_");                                         /* digitos que faltam  */
-            }
-            printf(" ]\n\n");
-            printf("  " COR_TECLA "[0-9]" COR_RESET " Digitar o codigo   " COR_TECLA "[Q]" COR_RESET " Sair do computador\n");
-
-        } else if (telaAtual == TELA_PISTA3) {
-            /* ---------- FASE 3: PISTA (US12) ---------- */
-            printf("  " COR_OK "PISTA ENCONTRADA!" COR_RESET "\n\n");
-            printf("  Uma mensagem no chao diz:\n\n");
-            printf("     \"O sistema esta utilizando uma informacao\n");
-            printf("      inadequada para tomar uma decisao.\"\n\n");
-            printf("  Quando uma IA usa dados que nao deveriam influenciar\n");
-            printf("  uma decisao, ela pode ser INJUSTA. Isso e chamado de\n");
-            printf("  VIES.\n\n");
-            printf("  Veja os resultados no computador C2.\n\n");
-            printf("  " COR_TECLA "[E]" COR_RESET " Continuar\n");
-
-        } else if (telaAtual == TELA_RESULTADOS) {
-            /* ---------- FASE 3: COMPUTADOR C2 - resultados (US13) ---------- */
-            printf("  " COR_TITULO "COMPUTADOR C2 - RESULTADOS DA IA" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Pedidos de bolsa de estudo:\n\n");
-            printf("    Ana   - nota 9.0 - frequencia 95%% - bairro X  RECUSADA\n");
-            printf("    Bruno - nota 6.0 - frequencia 80%% - bairro Y  APROVADO\n\n");
-            printf("  Por que a aluna com a maior nota foi recusada?\n");
-            printf("  Veja os criterios no computador C1.\n\n");
-            printf("  " COR_TECLA "[E]" COR_RESET " Voltar ao mapa\n");
-
-        } else if (telaAtual == TELA_DECISAO) {
-            /* ---------- FASE 3: COMPUTADOR C1 - sistema de decisao (US13 e US14) ---------- */
-            printf("  " COR_TITULO "COMPUTADOR C1 - SISTEMA DE DECISAO" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Criterios usados pela IA para aprovar a bolsa:\n\n");
-            printf("    " COR_TECLA "[1]" COR_RESET " Nota do aluno\n");
-            printf("    " COR_TECLA "[2]" COR_RESET " Frequencia nas aulas\n");
-            printf("    " COR_TECLA "[3]" COR_RESET " Bairro onde o aluno mora\n\n");
-            printf("  Qual criterio e INADEQUADO e deve ser removido?\n");
-            printf("  " COR_TECLA "[1]" COR_RESET " " COR_TECLA "[2]" COR_RESET " " COR_TECLA "[3]" COR_RESET " Escolher     " COR_TECLA "[Q]" COR_RESET " Sair do computador\n");
-
-        } else if (telaAtual == TELA_INVENTARIO) {
-            /* ---------- INVENTARIO (tecla I) ---------- */
-            printf("  " COR_TITULO "INVENTARIO" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("   %s[%c]" COR_RESET " Chave da Verdade\n",
-                   chaveDaVerdade ? COR_OK : COR_DIM, chaveDaVerdade ? 'X' : ' ');
-            printf("   %s[%c]" COR_RESET " Chave da Privacidade\n",
-                   chaveDaPrivacidade ? COR_OK : COR_DIM, chaveDaPrivacidade ? 'X' : ' ');
-            printf("   %s[%c]" COR_RESET " Chave da Justica\n\n",
-                   chaveDaJustica ? COR_OK : COR_DIM, chaveDaJustica ? 'X' : ' ');
-            if (faseAtual == FASE_PRIVACIDADE) {
-                printf("   Codigo de acesso: %s\n\n", codigoEncontrado ? "2048" : "nao encontrado");
-            }
-            printf("  " COR_TECLA "[I]" COR_RESET " Fechar inventario\n");
-
-        } else if (telaAtual == TELA_CHAVE) {
-            /* ---------- CHAVE OBTIDA (US07, US11 e US14) ---------- */
-            if (faseAtual == FASE_VERDADE) {
-                printf("  " COR_OURO "*** CHAVE DA VERDADE OBTIDA! ***" COR_RESET "\n\n");
-                printf("  A Central da Verdade voltou a funcionar.\n\n");
-                printf("  Licao: uma IA pode \"alucinar\" e afirmar algo falso\n");
-                printf("  com confianca. Sempre confira as respostas com\n");
-                printf("  fontes e informacoes confiaveis.\n\n");
-            } else if (faseAtual == FASE_PRIVACIDADE) {
-                printf("  " COR_OURO "*** CHAVE DA PRIVACIDADE OBTIDA! ***" COR_RESET "\n\n");
-                printf("  Sistema desbloqueado: os dados pessoais desnecessarios\n");
-                printf("  foram protegidos.\n\n");
-                printf("  Licao: uma IA deve usar apenas os dados de que\n");
-                printf("  realmente precisa para cumprir sua tarefa.\n\n");
-            } else {
-                printf("  " COR_OURO "*** CHAVE DA JUSTICA OBTIDA! ***" COR_RESET "\n\n");
-                printf("  O criterio \"bairro\" foi removido. Ana agora e\n");
-                printf("  aprovada pela sua nota.\n\n");
-                printf("  Licao: decisoes automatizadas precisam usar criterios\n");
-                printf("  justos. Dados inadequados geram VIES.\n\n");
-            }
-            printf("  Item adicionado ao inventario.\n\n");
-            printf("  " COR_TECLA "[E]" COR_RESET " Continuar\n");
-
-        } else if (telaAtual == TELA_PORTA_FINAL) {
-            /* ---------- FASE FINAL: PORTA DE SAIDA (US15) ---------- */
-            printf("  " COR_TITULO "PORTA FINAL - SAIDA DO SISTEMA NEXUS" COR_RESET "\n");
-            printf(LINHA_FINA);
-            printf("  Verificando chaves...\n\n");
-            printf("   %s[%s]" COR_RESET " Chave da Verdade\n",
-                   chaveDaVerdade ? COR_OK : COR_DIM, chaveDaVerdade ? "OK" : "  ");
-            printf("   %s[%s]" COR_RESET " Chave da Privacidade\n",
-                   chaveDaPrivacidade ? COR_OK : COR_DIM, chaveDaPrivacidade ? "OK" : "  ");
-            printf("   %s[%s]" COR_RESET " Chave da Justica\n\n",
-                   chaveDaJustica ? COR_OK : COR_DIM, chaveDaJustica ? "OK" : "  ");
-            if (todasAsChaves) {
-                printf("  Todas as chaves foram encontradas!\n\n");
-                printf("  " COR_TECLA "[E]" COR_RESET " Abrir a porta    " COR_TECLA "[Q]" COR_RESET " Voltar\n");
-            } else {
-                printf("  A porta so abre com as tres chaves.\n\n");
-                printf("  " COR_TECLA "[Q]" COR_RESET " Voltar\n");
-            }
-
-        } else if (telaAtual == TELA_VITORIA) {
-            /* ---------- VITORIA - jogar novamente? (US15) ---------- */
-            printf(CAIXA_TOPO);
-            printf(CAIXA_ESQ COR_OK "  %-48s" COR_RESET CAIXA_DIR,
-                   "A PORTA SE ABRIU... VOCE ESCAPOU DO NEXUS!");
-            printf(CAIXA_BASE);
-            printf("  Voce corrigiu os erros da IA:\n");
-            printf("    - informacoes falsas (alucinacao)\n");
-            printf("    - uso indevido de dados pessoais (privacidade)\n");
-            printf("    - decisoes injustas (vies)\n\n");
-            printf("  Respostas incorretas: %d\n", respostasIncorretas);
-            printf("  Desempenho:           ");
-            if (respostasIncorretas == 0) {
-                printf("perfeito!\n\n");
-            } else if (respostasIncorretas <= 3) {
-                printf("muito bom!\n\n");
-            } else {
-                printf("continue praticando!\n\n");
-            }
-            printf("  Deseja jogar novamente?\n");
-            printf("    " COR_TECLA "[1]" COR_RESET " Jogar novamente\n");
-            printf("    " COR_TECLA "[2]" COR_RESET " Voltar ao menu\n");
-            printf("    " COR_TECLA "[3]" COR_RESET " Sair do jogo\n");
-
-        } else if (telaAtual == TELA_CONFIRMAR_SAIDA) {
-            /* ---------- CONFIRMAR SAIDA ---------- */
-            if (origemConfirmacao == TELA_MENU) {
-                printf("\n  Deseja realmente sair do NEXUS?\n\n");
-            } else {
-                printf("\n  Deseja voltar ao menu? O progresso sera perdido.\n\n");
-            }
-            printf("    " COR_TECLA "[S]" COR_RESET " Sim    " COR_TECLA "[N]" COR_RESET " Nao\n");
-        }
-
-        /* Mensagem do rodape: resultado da ultima acao */
-        if (mensagem != MSG_NENHUMA) {
-            if (mensagem == MSG_ACERTO || mensagem == MSG_PORTA_ABERTA ||
-                mensagem == MSG_CODIGO_GUARDADO) {
-                printf("\n  " COR_OK ">> ");                 /* acerto: verde   */
-            } else if (mensagem == MSG_PAREDE || mensagem == MSG_NADA_PROXIMO ||
-                       mensagem == MSG_C1_BLOQUEADO || mensagem == MSG_C2_BLOQUEADO ||
-                       mensagem == MSG_PORTA_TRANCADA || mensagem == MSG_SISTEMA_BLOQUEADO ||
-                       mensagem == MSG_RESULTADOS_BLOQUEADO ||
-                       mensagem == MSG_DECISAO_BLOQUEADA) {
-                printf("\n  " COR_AVISO ">> ");              /* aviso: amarelo  */
-            } else {
-                printf("\n  " COR_ERRO ">> ");               /* erro: vermelho  */
-            }
-            if (mensagem == MSG_PAREDE) {
-                printf("Caminho bloqueado! Voce nao pode atravessar obstaculos.\n");
-            } else if (mensagem == MSG_NADA_PROXIMO) {
-                printf("Nada para interagir aqui. Chegue perto de ?, C, A, D ou K.\n");
-            } else if (mensagem == MSG_C1_BLOQUEADO) {
-                printf("O computador C1 esta bloqueado. Encontre a pista (?) primeiro.\n");
-            } else if (mensagem == MSG_C2_BLOQUEADO) {
-                printf("Acesso negado ao C2. Primeiro corrija as afirmacoes do C1.\n");
-            } else if (mensagem == MSG_PORTA_TRANCADA) {
-                printf("Porta D trancada: ela so abre se C1 E C2 estiverem corrigidos.\n");
-            } else if (mensagem == MSG_ACERTO) {
-                printf("Correto!\n");
-            } else if (mensagem == MSG_ERRO_P) {
-                printf("Incorreto. A pista diz que o servidor foi DESLIGADO, entao p e Falsa.\n");
-            } else if (mensagem == MSG_ERRO_NAO_P) {
-                printf("Incorreto. A negacao inverte o valor: se p = F, entao ~p = V.\n");
-            } else if (mensagem == MSG_ERRO_TABELA) {
-                printf("Incorreto. p ^ q so e V quando p E q sao V ao mesmo tempo.\n");
-            } else if (mensagem == MSG_PORTA_ABERTA) {
-                printf("Correto! A porta D foi DESTRANCADA.\n");
-            } else if (mensagem == MSG_CODIGO_GUARDADO) {
-                printf("Codigo guardado! Voce usou apenas o dado necessario.\n");
-            } else if (mensagem == MSG_SISTEMA_BLOQUEADO) {
-                printf("Sistema bloqueado: encontre o codigo de acesso em um arquivo (A).\n");
-            } else if (mensagem == MSG_CODIGO_ERRADO) {
-                printf("Codigo incorreto! Confira o codigo guardado no inventario (I).\n");
-            } else if (mensagem == MSG_RESULTADOS_BLOQUEADO) {
-                printf("O computador C2 esta bloqueado. Encontre a pista (?) primeiro.\n");
-            } else if (mensagem == MSG_DECISAO_BLOQUEADA) {
-                printf("Primeiro veja os resultados da IA no computador C2.\n");
-            } else {
-                printf("Esse criterio e justo. Procure o que NAO deveria influenciar.\n");
-            }
-            printf(COR_RESET);
-            mensagem = MSG_NENHUMA;   /* cada mensagem aparece uma unica vez */
-        }
-
-        /* ------------------------------------------------------------------
-         * (C) LEITURA E VALIDACAO DA TECLA (sem ENTER)
-         * O laco while so termina quando a tecla for valida para a tela
-         * atual. Teclas erradas nunca travam nem encerram o programa.
-         * ---------------------------------------------------------------- */
-        printf("\n  " COR_DIM "Teclas aceitas: ");
-        if (telaAtual == TELA_MENU || telaAtual == TELA_VITORIA) {
-            printf("1, 2 ou 3\n");
-        } else if (telaAtual == TELA_INSTRUCOES) {
-            printf("qualquer tecla\n");
-        } else if (telaAtual == TELA_MAPA) {
-            printf("W, A, S, D, E, I ou Q\n");
-        } else if (telaAtual == TELA_PISTA || telaAtual == TELA_CHAVE ||
-                   telaAtual == TELA_AVISO_PRIVACIDADE || telaAtual == TELA_PISTA3 ||
-                   telaAtual == TELA_RESULTADOS) {
-            printf("E\n");
-        } else if (telaAtual == TELA_COMPUTADOR1) {
-            printf("%s\n", computador1Resolvido ? "E ou Q" : "V, F ou Q");
-        } else if (telaAtual == TELA_COMPUTADOR2) {
-            printf("%s\n", computador2Resolvido ? "E ou Q" : "V, F ou Q");
-        } else if (telaAtual == TELA_ARQUIVO) {
-            printf("%s\n", codigoEncontrado ? "E ou Q" : "1, 2 ou Q");
-        } else if (telaAtual == TELA_CODIGO) {
-            printf("0 a 9 ou Q\n");
-        } else if (telaAtual == TELA_DECISAO) {
-            printf("1, 2, 3 ou Q\n");
-        } else if (telaAtual == TELA_PORTA_FINAL) {
-            printf("%s\n", todasAsChaves ? "E ou Q" : "Q");
-        } else if (telaAtual == TELA_INVENTARIO) {
-            printf("I ou Q\n");
-        } else {
-            printf("S ou N\n");
-        }
-
-        printf(COR_RESET);
-        entradaValida = 0;
-        tentativasInvalidas = 0;
-        while (!entradaValida) {
-            teclaLida = _getch();          /* le a tecla sem esperar ENTER */
-
-            /* Setas e teclas de funcao enviam dois codigos: descarta os dois */
-            if (teclaLida == TECLA_ESPECIAL_1 || teclaLida == TECLA_ESPECIAL_2) {
-                teclaLida = _getch();
-                teclaLida = ' ';
-            }
-
-            tecla = (char) teclaLida;
-
-            /* converte minuscula em maiuscula: 'w' -> 'W' */
-            if (tecla >= 'a' && tecla <= 'z') {
-                tecla -= ('a' - 'A');
-            }
-
-            /* A tecla e valida para a tela atual? */
-            if (tecla == ' ' || tecla == '\n' || tecla == '\r' || tecla == '\t') {
-                entradaValida = 0;           /* espacos, ENTER e setas sao ignorados */
-            } else if (telaAtual == TELA_MENU || telaAtual == TELA_VITORIA) {
-                entradaValida = (tecla >= '1' && tecla <= '3');
-            } else if (telaAtual == TELA_INSTRUCOES) {
-                entradaValida = 1;
-            } else if (telaAtual == TELA_MAPA) {
-                entradaValida = (tecla == 'W' || tecla == 'A' || tecla == 'S' ||
-                                 tecla == 'D' || tecla == 'E' || tecla == 'I' ||
-                                 tecla == 'Q');
-            } else if (telaAtual == TELA_PISTA || telaAtual == TELA_CHAVE ||
-                       telaAtual == TELA_AVISO_PRIVACIDADE || telaAtual == TELA_PISTA3 ||
-                       telaAtual == TELA_RESULTADOS) {
-                entradaValida = (tecla == 'E');
-            } else if (telaAtual == TELA_COMPUTADOR1) {
-                if (computador1Resolvido) {
-                    entradaValida = (tecla == 'E' || tecla == 'Q');
-                } else {
-                    entradaValida = (tecla == 'V' || tecla == 'F' || tecla == 'Q');
-                }
-            } else if (telaAtual == TELA_COMPUTADOR2) {
-                if (computador2Resolvido) {
-                    entradaValida = (tecla == 'E' || tecla == 'Q');
-                } else {
-                    entradaValida = (tecla == 'V' || tecla == 'F' || tecla == 'Q');
-                }
-            } else if (telaAtual == TELA_ARQUIVO) {
-                if (codigoEncontrado) {
-                    entradaValida = (tecla == 'E' || tecla == 'Q');
-                } else {
-                    entradaValida = (tecla == '1' || tecla == '2' || tecla == 'Q');
-                }
-            } else if (telaAtual == TELA_CODIGO) {
-                entradaValida = ((tecla >= '0' && tecla <= '9') || tecla == 'Q');
-            } else if (telaAtual == TELA_DECISAO) {
-                entradaValida = ((tecla >= '1' && tecla <= '3') || tecla == 'Q');
-            } else if (telaAtual == TELA_PORTA_FINAL) {
-                entradaValida = (tecla == 'Q' || (tecla == 'E' && todasAsChaves));
-            } else if (telaAtual == TELA_INVENTARIO) {
-                entradaValida = (tecla == 'I' || tecla == 'Q');
-            } else {
-                entradaValida = (tecla == 'S' || tecla == 'N');
-            }
-
-            /* Aviso para teclas invalidas (espacos, ENTER e setas nao contam) */
-            if (!entradaValida && tecla != ' ' && tecla != '\n' &&
-                tecla != '\r' && tecla != '\t') {
-                tentativasInvalidas++;
-                printf("  " COR_ERRO "Tecla '%c' invalida!" COR_RESET " Tente novamente. (avisos: %d)\n",
-                       tecla, tentativasInvalidas);
-            }
-        }
-
-        /* ------------------------------------------------------------------
-         * (D) PROCESSAMENTO DA TECLA
-         * Usamos if / else if: apenas o bloco da tela atual e executado.
-         * ---------------------------------------------------------------- */
-        if (telaAtual == TELA_MENU) {
-            /* 1 = iniciar, 2 = instrucoes, 3 = sair (com confirmacao) */
-            if (tecla == '1') {
-                reiniciarJogo = 1;
-                telaAtual = TELA_MAPA;
-            } else if (tecla == '2') {
-                telaAtual = TELA_INSTRUCOES;
-            } else {
-                origemConfirmacao = TELA_MENU;
-                telaAtual = TELA_CONFIRMAR_SAIDA;
-            }
-
-        } else if (telaAtual == TELA_INSTRUCOES) {
-            telaAtual = TELA_MENU;               /* qualquer tecla volta */
-
-        } else if (telaAtual == TELA_MAPA) {
-            if (tecla == 'W' || tecla == 'A' || tecla == 'S' || tecla == 'D') {
-                /* Movimento: (tecla == 'S') vale 1 se verdadeiro e 0 se falso.
-                 * A colisao e verificada no passo 0 do desenho do mapa. */
-                destinoLinha = jogadorLinha + (tecla == 'S') - (tecla == 'W');
-                destinoColuna = jogadorColuna + (tecla == 'D') - (tecla == 'A');
-                tentouMover = 1;
-
-            } else if (tecla == 'E') {
-                /* Interacao: procura um objeto ativo ao redor do jogador.
-                 * Um unico laco testa todos os objetos (DRY); so os objetos
-                 * da fase atual ficam ativos. */
-                objetoProximo = OBJ_NENHUM;
-                for (objeto = 1; objeto <= TOTAL_OBJETOS; objeto++) {
-                    objetoLargura = 1;
-                    if (objeto == OBJ_PISTA) {
-                        objetoLinha = PISTA_LINHA;
-                        objetoColuna = PISTA_COLUNA;
-                        objetoAtivo = (faseAtual == FASE_VERDADE) && !pistaEncontrada;
-                    } else if (objeto == OBJ_COMPUTADOR1) {
-                        objetoLinha = C1_LINHA;
-                        objetoColuna = C1_COLUNA;
-                        objetoLargura = 2;
-                        objetoAtivo = (faseAtual == FASE_VERDADE);
-                    } else if (objeto == OBJ_COMPUTADOR2) {
-                        objetoLinha = C2_LINHA;
-                        objetoColuna = C2_COLUNA;
-                        objetoLargura = 2;
-                        objetoAtivo = (faseAtual == FASE_VERDADE);
-                    } else if (objeto == OBJ_PORTA) {
-                        objetoLinha = PORTA_LINHA;
-                        objetoColuna = PORTA_COLUNA;
-                        objetoAtivo = (faseAtual == FASE_VERDADE) && !portaAberta;
-                    } else if (objeto == OBJ_CHAVE) {
-                        objetoLinha = CHAVE_LINHA;
-                        objetoColuna = CHAVE_COLUNA;
-                        objetoAtivo = (faseAtual == FASE_VERDADE) && portaAberta && !chaveDaVerdade;
-                    } else if (objeto == OBJ_ARQUIVO1) {
-                        objetoLinha = A1_LINHA;
-                        objetoColuna = A1_COLUNA;
-                        objetoLargura = 2;
-                        objetoAtivo = (faseAtual == FASE_PRIVACIDADE);
-                    } else if (objeto == OBJ_ARQUIVO2) {
-                        objetoLinha = A2_LINHA;
-                        objetoColuna = A2_COLUNA;
-                        objetoLargura = 2;
-                        objetoAtivo = (faseAtual == FASE_PRIVACIDADE);
-                    } else if (objeto == OBJ_COMPUTADOR_BLOQUEADO) {
-                        objetoLinha = CB_LINHA;
-                        objetoColuna = CB_COLUNA;
-                        objetoAtivo = (faseAtual == FASE_PRIVACIDADE);
-                    } else if (objeto == OBJ_PISTA3) {
-                        objetoLinha = PISTA3_LINHA;
-                        objetoColuna = PISTA3_COLUNA;
-                        objetoAtivo = (faseAtual == FASE_JUSTICA) && !pista3Encontrada;
-                    } else if (objeto == OBJ_COMPUTADOR_DECISAO) {
-                        objetoLinha = DECISAO_LINHA;
-                        objetoColuna = DECISAO_COLUNA;
-                        objetoLargura = 2;
-                        objetoAtivo = (faseAtual == FASE_JUSTICA);
-                    } else if (objeto == OBJ_COMPUTADOR_RESULTADOS) {
-                        objetoLinha = RESULTADOS_LINHA;
-                        objetoColuna = RESULTADOS_COLUNA;
-                        objetoLargura = 2;
-                        objetoAtivo = (faseAtual == FASE_JUSTICA);
-                    } else {
-                        objetoLinha = PORTA_FINAL_LINHA;
-                        objetoColuna = PORTA_FINAL_COLUNA;
-                        objetoAtivo = (faseAtual == FASE_SAIDA);
-                    }
-
-                    /* "perto" = em qualquer casa vizinha (inclui diagonais) */
-                    pertoDoObjeto = jogadorLinha >= objetoLinha - 1 &&
-                                    jogadorLinha <= objetoLinha + 1 &&
-                                    jogadorColuna >= objetoColuna - 1 &&
-                                    jogadorColuna <= objetoColuna + objetoLargura;
-
-                    if (objetoProximo == OBJ_NENHUM && objetoAtivo && pertoDoObjeto) {
-                        objetoProximo = objeto;
-                    }
-                }
-
-                /* Reacao ao objeto encontrado, respeitando a ordem de cada fase */
-                if (objetoProximo == OBJ_PISTA) {
-                    pistaEncontrada = 1;
-                    telaAtual = TELA_PISTA;
-                } else if (objetoProximo == OBJ_COMPUTADOR1) {
-                    if (pistaEncontrada) {
-                        telaAtual = TELA_COMPUTADOR1;
-                    } else {
-                        mensagem = MSG_C1_BLOQUEADO;
-                    }
-                } else if (objetoProximo == OBJ_COMPUTADOR2) {
-                    if (computador1Resolvido) {
-                        telaAtual = TELA_COMPUTADOR2;
-                    } else {
-                        mensagem = MSG_C2_BLOQUEADO;
-                    }
-                } else if (objetoProximo == OBJ_PORTA) {
-                    mensagem = MSG_PORTA_TRANCADA;
-                } else if (objetoProximo == OBJ_CHAVE) {
-                    chaveDaVerdade = 1;
-                    telaAtual = TELA_CHAVE;
-                } else if (objetoProximo == OBJ_ARQUIVO1) {
-                    telaAtual = TELA_ARQUIVO;
-                } else if (objetoProximo == OBJ_ARQUIVO2) {
-                    telaRetorno = TELA_MAPA;            /* arquivo so com dados pessoais */
-                    telaAtual = TELA_AVISO_PRIVACIDADE;
-                } else if (objetoProximo == OBJ_COMPUTADOR_BLOQUEADO) {
-                    if (codigoEncontrado) {
-                        codigoDigitado = 0;
-                        digitosDigitados = 0;
-                        telaAtual = TELA_CODIGO;
-                    } else {
-                        mensagem = MSG_SISTEMA_BLOQUEADO;
-                    }
-                } else if (objetoProximo == OBJ_PISTA3) {
-                    pista3Encontrada = 1;
-                    telaAtual = TELA_PISTA3;
-                } else if (objetoProximo == OBJ_COMPUTADOR_RESULTADOS) {
-                    if (pista3Encontrada) {
-                        resultadosVistos = 1;
-                        telaAtual = TELA_RESULTADOS;
-                    } else {
-                        mensagem = MSG_RESULTADOS_BLOQUEADO;
-                    }
-                } else if (objetoProximo == OBJ_COMPUTADOR_DECISAO) {
-                    if (resultadosVistos) {
-                        telaAtual = TELA_DECISAO;
-                    } else {
-                        mensagem = MSG_DECISAO_BLOQUEADA;
-                    }
-                } else if (objetoProximo == OBJ_PORTA_FINAL) {
-                    telaAtual = TELA_PORTA_FINAL;
-                } else {
-                    mensagem = MSG_NADA_PROXIMO;
-                }
-
-            } else if (tecla == 'I') {
-                telaAtual = TELA_INVENTARIO;
-            } else {                              /* Q */
-                origemConfirmacao = TELA_MAPA;
-                telaAtual = TELA_CONFIRMAR_SAIDA;
-            }
-
-        } else if (telaAtual == TELA_PISTA || telaAtual == TELA_PISTA3 ||
-                   telaAtual == TELA_RESULTADOS) {
-            telaAtual = TELA_MAPA;
-
-        } else if (telaAtual == TELA_COMPUTADOR1) {
-            /* Fase 1: julgar p (resposta F) e depois ~p (resposta V) */
-            if (tecla == 'Q' || tecla == 'E') {
-                telaAtual = TELA_MAPA;
-            } else {
-                respostaEsperada = (etapaComputador1 == 0) ? 'F' : 'V';
-                if (tecla == respostaEsperada) {
-                    etapaComputador1++;
-                    mensagem = MSG_ACERTO;
-                    if (etapaComputador1 == ETAPAS_C1) {
-                        computador1Resolvido = 1;
-                    }
-                } else {
-                    respostasIncorretas++;
-                    mensagem = (etapaComputador1 == 0) ? MSG_ERRO_P : MSG_ERRO_NAO_P;
-                }
-            }
-
-        } else if (telaAtual == TELA_COMPUTADOR2) {
-            /* Fase 1: completar a tabela-verdade de p ^ q, uma linha por vez */
-            if (tecla == 'Q' || tecla == 'E') {
-                telaAtual = TELA_MAPA;
-            } else {
-                valorP = (linhaTabela < 2);
-                valorQ = (linhaTabela % 2 == 0);
-                respostaEsperada = (valorP && valorQ) ? 'V' : 'F';
-                if (tecla == respostaEsperada) {
-                    linhaTabela++;
-                    mensagem = MSG_ACERTO;
-                    if (linhaTabela == LINHAS_TABELA) {
-                        computador2Resolvido = 1;
-                        /* Regra da porta (conjuncao): abre se C1 E C2 corrigidos */
-                        portaAberta = computador1Resolvido && computador2Resolvido;
-                        mensagem = MSG_PORTA_ABERTA;
-                    }
-                } else {
-                    respostasIncorretas++;
-                    mensagem = MSG_ERRO_TABELA;
-                }
-            }
-
-        } else if (telaAtual == TELA_ARQUIVO) {
-            /* Fase 2: guardar apenas o dado necessario (codigo) */
-            if (tecla == 'Q' || tecla == 'E') {
-                telaAtual = TELA_MAPA;
-            } else if (tecla == '1') {
-                codigoEncontrado = 1;
-                mensagem = MSG_CODIGO_GUARDADO;
-            } else {                              /* 2: dados pessoais demais */
-                respostasIncorretas++;
-                telaRetorno = TELA_ARQUIVO;
-                telaAtual = TELA_AVISO_PRIVACIDADE;
-            }
-
-        } else if (telaAtual == TELA_AVISO_PRIVACIDADE) {
-            telaAtual = telaRetorno;              /* volta para onde estava */
-
-        } else if (telaAtual == TELA_CODIGO) {
-            /* Fase 2: cada digito entra no fim do numero (2 -> 20 -> 204 -> 2048) */
-            if (tecla == 'Q') {
-                telaAtual = TELA_MAPA;
-            } else {
-                codigoDigitado = codigoDigitado * 10 + (tecla - '0');
-                digitosDigitados++;
-                if (digitosDigitados == DIGITOS_CODIGO) {
-                    if (codigoDigitado == CODIGO_ACESSO) {
-                        chaveDaPrivacidade = 1;
-                        telaAtual = TELA_CHAVE;
-                    } else {
-                        respostasIncorretas++;
-                        mensagem = MSG_CODIGO_ERRADO;
-                    }
-                    codigoDigitado = 0;
-                    digitosDigitados = 0;
-                }
-            }
-
-        } else if (telaAtual == TELA_DECISAO) {
-            /* Fase 3: remover o criterio inadequado (bairro) */
-            if (tecla == 'Q') {
-                telaAtual = TELA_MAPA;
-            } else if (tecla == CRITERIO_INADEQUADO) {
-                chaveDaJustica = 1;
-                telaAtual = TELA_CHAVE;
-            } else {
-                respostasIncorretas++;
-                mensagem = MSG_CRITERIO_LEGITIMO;
-            }
-
-        } else if (telaAtual == TELA_INVENTARIO) {
-            telaAtual = TELA_MAPA;
-
-        } else if (telaAtual == TELA_CHAVE) {
-            /* Proxima fase: o jogador volta para a posicao inicial */
-            faseAtual++;
-            jogadorLinha = INICIO_LINHA;
-            jogadorColuna = INICIO_COLUNA;
-            destinoLinha = jogadorLinha;
-            destinoColuna = jogadorColuna;
-            telaAtual = TELA_MAPA;
-
-        } else if (telaAtual == TELA_PORTA_FINAL) {
-            telaAtual = (tecla == 'E') ? TELA_VITORIA : TELA_MAPA;
-
-        } else if (telaAtual == TELA_VITORIA) {
-            /* 1 = jogar novamente, 2 = menu, 3 = sair */
-            if (tecla == '1') {
-                reiniciarJogo = 1;
-                telaAtual = TELA_MAPA;
-            } else if (tecla == '2') {
-                telaAtual = TELA_MENU;
-            } else {
-                telaAtual = TELA_ENCERRAR;
-            }
-
-        } else if (telaAtual == TELA_CONFIRMAR_SAIDA) {
-            /* S confirma; N volta para a tela de origem */
-            if (tecla == 'N') {
-                telaAtual = origemConfirmacao;
-            } else if (origemConfirmacao == TELA_MENU) {
-                telaAtual = TELA_ENCERRAR;
-            } else {
-                telaAtual = TELA_MENU;
-            }
-        }
+    char teclasAceitas[TAM_TECLAS];
+    char tecla;
+
+    prepararTerminal();
+
+    /* Confere os dados das missoes antes de comecar (protege contra erros de
+     * digitacao nos vetores de dados). */
+    if (!validarDadosDoJogo()) {
+        printf("\n  Os dados das missoes estao inconsistentes. Corrija-os e compile de novo.\n");
+        return 1;
+    }
+
+    copiarTextoSeguro(estado.jogador.nome, "Jogador", TAM_NOME + 1);
+    estado.tela = TELA_MENU;
+    estado.objetoAtual = NENHUM_OBJETO;
+
+    while (estado.tela != TELA_ENCERRAR) {
+        limparTela();
+        desenharTela();
+        exibirRodape();
+
+        montarTeclasAceitas(teclasAceitas, TAM_TECLAS);
+        exibirTeclasAceitas(teclasAceitas);
+        tecla = lerTeclaValida(teclasAceitas);
+        processarTecla(tecla);
     }
 
     printf("\n  Obrigado por jogar NEXUS! Ate a proxima.\n\n");
     return 0;
+}
+
+/* ============================================================================
+ * 6. IMPLEMENTACAO DAS FUNCOES
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 6.1 TERMINAL E LEITURA DE TECLAS
+ * ------------------------------------------------------------------------- */
+
+/* Ativa UTF-8 (molduras e simbolos) e as cores ANSI no terminal do Windows. */
+void prepararTerminal(void) {
+    system("chcp 65001 > nul");
+    system("");
+}
+
+/* Limpa a tela antes de desenhar a proxima. */
+void limparTela(void) {
+    system("cls");
+}
+
+/* Le UMA tecla sem esperar ENTER. Setas e teclas especiais viram
+ * TECLA_IGNORADA. */
+int lerTeclaBruta(void) {
+    int tecla = _getch();
+    if (tecla == TECLA_ESPECIAL_1 || tecla == TECLA_ESPECIAL_2) {
+        _getch();                        /* descarta o segundo codigo */
+        return TECLA_IGNORADA;
+    }
+    return tecla;
+}
+
+/* Le teclas ate receber uma que esteja em teclasAceitas (string vazia =
+ * qualquer tecla). Nunca trava nem encerra com tecla errada: apenas avisa. */
+char lerTeclaValida(const char teclasAceitas[]) {
+    int lida;
+    char tecla;
+    int avisos = 0;
+
+    while (1) {
+        lida = lerTeclaBruta();
+
+        if (lida == TECLA_IGNORADA || lida == '\n' || lida == '\r' || lida == '\t') {
+            continue;                    /* espaco, ENTER e setas: ignorados */
+        }
+        if (lida < 33 || lida > 126) {   /* acentos e teclas de controle     */
+            avisos++;
+            printf("  " COR_ERRO "Tecla especial nao aceita." COR_RESET
+                   " Tente novamente. (avisos: %d)\n", avisos);
+            continue;
+        }
+
+        tecla = (char) lida;
+        if (tecla >= 'a' && tecla <= 'z') {
+            tecla = (char) (tecla - ('a' - 'A'));   /* 'w' -> 'W' */
+        }
+
+        if (strlen(teclasAceitas) == 0 || contemTecla(teclasAceitas, tecla)) {
+            return tecla;
+        }
+
+        avisos++;
+        printf("  " COR_ERRO "Tecla '%c' invalida!" COR_RESET
+               " Tente novamente. (avisos: %d)\n", tecla, avisos);
+    }
+}
+
+/* 1 se a tecla aparece na string de teclas aceitas. */
+int contemTecla(const char teclasAceitas[], char tecla) {
+    int i;
+    int total = (int) strlen(teclasAceitas);
+    for (i = 0; i < total; i++) {
+        if (teclasAceitas[i] == tecla) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Mostra "Teclas aceitas: W, A, S..." a partir da string de teclas. */
+void exibirTeclasAceitas(const char teclasAceitas[]) {
+    int i;
+    int total = (int) strlen(teclasAceitas);
+
+    printf("\n  " COR_DIM "Teclas aceitas: ");
+    if (total == 0) {
+        printf("qualquer tecla");
+    }
+    for (i = 0; i < total; i++) {
+        printf("%c%s", teclasAceitas[i], (i < total - 1) ? ", " : "");
+    }
+    printf(COR_RESET "\n");
+}
+
+/* Joga fora o que sobrou de uma linha digitada longa demais. */
+void descartarRestoDaLinha(void) {
+    int caractere;
+    do {
+        caractere = getchar();
+    } while (caractere != '\n' && caractere != EOF);
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.2 STRINGS E TEXTOS
+ * ------------------------------------------------------------------------- */
+
+/* Copia origem para destino sem ultrapassar 'tamanho' e sempre com '\0'.
+ * Mede a origem com strlen, limita a copia a tamanho - 1 caracteres e
+ * termina a string manualmente. */
+void copiarTextoSeguro(char destino[], const char origem[], int tamanho) {
+    int i;
+    int quantidade;
+
+    if (tamanho <= 0) {
+        return;
+    }
+    quantidade = (int) strlen(origem);
+    if (quantidade > tamanho - 1) {
+        quantidade = tamanho - 1;                /* corta o que nao cabe */
+    }
+    for (i = 0; i < quantidade; i++) {
+        destino[i] = origem[i];
+    }
+    destino[quantidade] = '\0';
+}
+
+/* Converte o texto para maiusculas (usado para comparar nomes). */
+void converterParaMaiusculas(char texto[]) {
+    int i;
+    int total = (int) strlen(texto);
+    for (i = 0; i < total; i++) {
+        if (texto[i] >= 'a' && texto[i] <= 'z') {
+            texto[i] = (char) (texto[i] - ('a' - 'A'));
+        }
+    }
+}
+
+/* 1 se o vetor de char tem '\0' dentro do seu tamanho (string valida). */
+int textoTerminado(const char texto[], int tamanho) {
+    int i;
+    for (i = 0; i < tamanho; i++) {
+        if (texto[i] == '\0') {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Quantas linhas de um bloco de texto sao usadas (ate a ultima nao vazia). */
+int contarLinhasUsadas(const char linhas[][TAM_LINHA], int maximo) {
+    int i;
+    int usadas = 0;
+    for (i = 0; i < maximo; i++) {
+        if (strlen(linhas[i]) > 0) {
+            usadas = i + 1;
+        }
+    }
+    return usadas;
+}
+
+/* Exibe as linhas usadas de um bloco de texto (matriz de char). */
+void exibirLinhas(const char linhas[][TAM_LINHA], int maximo) {
+    int i;
+    int usadas = contarLinhasUsadas(linhas, maximo);
+    for (i = 0; i < usadas; i++) {
+        printf("  %s\n", linhas[i]);
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.3 VALIDACAO E CONSULTA DOS DADOS DAS MISSOES
+ * ------------------------------------------------------------------------- */
+
+/* Confere mapas, objetos e desafios. Retorna 1 se tudo estiver correto. */
+int validarDadosDoJogo(void) {
+    int fase, linha, id, i;
+
+    for (fase = 0; fase < TOTAL_FASES; fase++) {
+        for (linha = 0; linha < ALTURA_MAPA; linha++) {
+            if ((int) strlen(MAPAS[fase][linha]) != LARGURA_MAPA) {
+                printf("  ERRO: mapa da fase %d, linha %d, com largura errada.\n", fase, linha);
+                return 0;
+            }
+        }
+    }
+
+    for (id = 0; id < TOTAL_OBJETOS; id++) {
+        if (!textoTerminado(OBJETOS[id].rotulo, TAM_ROTULO) || strlen(OBJETOS[id].rotulo) == 0 ||
+            !textoTerminado(OBJETOS[id].objetivo, TAM_LINHA) ||
+            !textoTerminado(OBJETOS[id].mensagemBloqueio, TAM_EXPLICACAO) ||
+            !textoTerminado(OBJETOS[id].titulo, TAM_TITULO) ||
+            !textoTerminado(OBJETOS[id].itemColetado, TAM_LINHA)) {
+            printf("  ERRO: texto longo demais no objeto %d.\n", id);
+            return 0;
+        }
+        for (i = 0; i < MAX_LINHAS_TEXTO; i++) {
+            if (!textoTerminado(OBJETOS[id].texto[i], TAM_LINHA)) {
+                printf("  ERRO: linha de texto longa demais no objeto %d.\n", id);
+                return 0;
+            }
+        }
+        if (OBJETOS[id].linha < 0 || OBJETOS[id].linha >= ALTURA_MAPA || OBJETOS[id].coluna < 0 ||
+            OBJETOS[id].coluna + (int) strlen(OBJETOS[id].rotulo) > LARGURA_MAPA) {
+            printf("  ERRO: objeto %d fora do mapa.\n", id);
+            return 0;
+        }
+        if (OBJETOS[id].requisito != SEM_REQUISITO &&
+            (OBJETOS[id].requisito < 0 || OBJETOS[id].requisito >= TOTAL_OBJETOS)) {
+            printf("  ERRO: requisito invalido no objeto %d.\n", id);
+            return 0;
+        }
+        for (i = 0; i < contarDesafios(id); i++) {
+            if (!validarDesafio(id, i)) {
+                return 0;
+            }
+        }
+    }
+
+    for (i = 0; i < TOTAL_MISSOES; i++) {
+        if (!textoTerminado(MISSOES[i].titulo, TAM_TITULO) ||
+            !textoTerminado(MISSOES[i].nomeChave, TAM_TITULO) ||
+            !textoTerminado(MISSOES[i].tema, TAM_LINHA)) {
+            printf("  ERRO: texto longo demais na missao %d.\n", i + 1);
+            return 0;
+        }
+        for (linha = 0; linha < MAX_LINHAS_TEXTO; linha++) {
+            if (!textoTerminado(MISSOES[i].licao[linha], TAM_LINHA)) {
+                printf("  ERRO: licao longa demais na missao %d.\n", i + 1);
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/* Confere textos e gabarito de um desafio, conforme o seu tipo. */
+int validarDesafio(int idObjeto, int indiceDesafio) {
+    Desafio desafio = OBJETOS[idObjeto].desafios[indiceDesafio];   /* copia */
+    int i;
+    int valido = 1;
+
+    for (i = 0; i < MAX_LINHAS_TEXTO; i++) {
+        valido = valido && textoTerminado(desafio.contexto[i], TAM_LINHA);
+    }
+    for (i = 0; i < MAX_ALTERNATIVAS; i++) {
+        valido = valido && textoTerminado(desafio.alternativas[i], TAM_ALTERNATIVA);
+    }
+    valido = valido && textoTerminado(desafio.explicacaoErro, TAM_EXPLICACAO);
+    if (!valido) {
+        printf("  ERRO: texto longo demais em um desafio do objeto %d.\n", idObjeto);
+        return 0;
+    }
+
+    switch (desafio.tipo) {
+        case DESAFIO_VERDADEIRO_FALSO:
+            valido = (desafio.gabarito.letra == 'V' || desafio.gabarito.letra == 'F');
+            break;
+        case DESAFIO_MULTIPLA_ESCOLHA:
+            valido = (desafio.gabarito.opcao >= 1 &&
+                      desafio.gabarito.opcao <= contarAlternativas(idObjeto, indiceDesafio));
+            break;
+        case DESAFIO_CODIGO:
+            valido = textoTerminado(desafio.gabarito.codigo, TAM_CODIGO) &&
+                     strlen(desafio.gabarito.codigo) > 0 &&
+                     strspn(desafio.gabarito.codigo, "0123456789") ==
+                         strlen(desafio.gabarito.codigo);
+            break;
+        default:
+            valido = 0;
+            break;
+    }
+    if (!valido) {
+        printf("  ERRO: gabarito invalido em um desafio do objeto %d.\n", idObjeto);
+    }
+    return valido;
+}
+
+/* Quantos desafios o objeto tem (para no primeiro sem pergunta). */
+int contarDesafios(int idObjeto) {
+    int total = 0;
+    while (total < MAX_DESAFIOS_OBJETO && strlen(OBJETOS[idObjeto].desafios[total].pergunta) > 0) {
+        total++;
+    }
+    return total;
+}
+
+/* Quantas alternativas o desafio tem (para na primeira vazia). */
+int contarAlternativas(int idObjeto, int indiceDesafio) {
+    int total = 0;
+    while (total < MAX_ALTERNATIVAS &&
+           strlen(OBJETOS[idObjeto].desafios[indiceDesafio].alternativas[total]) > 0) {
+        total++;
+    }
+    return total;
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.4 ESTADO DA PARTIDA E JOGADOR
+ * ------------------------------------------------------------------------- */
+
+/* Zera o progresso para uma nova partida (o nome do jogador e mantido).
+ * Usada por "Iniciar jogo" e por "Jogar novamente" (sem repetir codigo). */
+void reiniciarPartida(void) {
+    char texto[TAM_MENSAGEM];
+
+    estado.fase = FASE_VERDADE;
+    estado.jogadorLinha = INICIO_LINHA;
+    estado.jogadorColuna = INICIO_COLUNA;
+    estado.objetoAtual = NENHUM_OBJETO;
+    memset(estado.visitado, 0, sizeof(estado.visitado));
+    memset(estado.progresso, 0, sizeof(estado.progresso));
+    estado.codigoDigitado[0] = '\0';
+
+    estado.jogador.pontosAcertos = 0;
+    estado.jogador.pontosPenalidade = 0;
+    estado.jogador.bonusChaves = 0;
+    estado.jogador.acertos = 0;
+    estado.jogador.erros = 0;
+    memset(estado.jogador.chaves, 0, sizeof(estado.jogador.chaves));
+
+    snprintf(texto, sizeof(texto), "Bem-vindo(a), %s! Reuna as %d chaves para escapar.",
+             estado.jogador.nome, TOTAL_MISSOES);
+    definirMensagem(TOM_NEUTRO, texto);
+}
+
+/* Le o nome do jogador com fgets, validando tamanho e conteudo. */
+void lerNomeJogador(void) {
+    char entrada[TAM_ENTRADA];
+    char maiusculas[TAM_ENTRADA];
+    int tamanho;
+
+    limparTela();
+    printf(CAIXA_TOPO);
+    printf(CAIXA_ESQ COR_TITULO "  %-48s" COR_RESET CAIXA_DIR, "IDENTIFICACAO DO JOGADOR");
+    printf(CAIXA_BASE);
+    printf("  Digite seu nome (1 a %d caracteres) e aperte ENTER.\n\n", TAM_NOME);
+
+    while (1) {
+        printf("  > ");
+
+        if (fgets(entrada, TAM_ENTRADA, stdin) == NULL) {
+            copiarTextoSeguro(estado.jogador.nome, "Jogador", TAM_NOME + 1);
+            return;                               /* entrada encerrada */
+        }
+
+        tamanho = (int) strlen(entrada);
+        if (strcspn(entrada, "\n") == strlen(entrada) && tamanho == TAM_ENTRADA - 1) {
+            descartarRestoDaLinha();              /* sobrou texto: longo demais */
+            printf("  " COR_ERRO "Nome longo demais (maximo %d caracteres)." COR_RESET "\n", TAM_NOME);
+            continue;
+        }
+
+        entrada[strcspn(entrada, "\r\n")] = '\0';   /* remove o ENTER */
+        tamanho = (int) strlen(entrada);
+
+        if (tamanho == 0 || strspn(entrada, " ") == strlen(entrada)) {
+            printf("  " COR_ERRO "O nome nao pode ficar vazio." COR_RESET "\n");
+        } else if (tamanho > TAM_NOME) {
+            printf("  " COR_ERRO "Nome longo demais (maximo %d caracteres)." COR_RESET "\n", TAM_NOME);
+        } else {
+            copiarTextoSeguro(maiusculas, entrada, TAM_ENTRADA);
+            converterParaMaiusculas(maiusculas);
+            if (strcmp(maiusculas, "NEXUS") == 0) {
+                printf("  " COR_AVISO "Esse nome pertence a IA! Escolha outro." COR_RESET "\n");
+            } else {
+                copiarTextoSeguro(estado.jogador.nome, entrada, TAM_NOME + 1);
+                return;
+            }
+        }
+    }
+}
+
+/* Guarda a mensagem do rodape (exibida uma unica vez). */
+void definirMensagem(TomMensagem tom, const char texto[]) {
+    estado.tomMensagem = tom;
+    copiarTextoSeguro(estado.mensagem, texto, TAM_MENSAGEM);
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.5 REGRAS DO MAPA E DOS OBJETOS
+ * ------------------------------------------------------------------------- */
+
+/* Objeto de leitura: resolvido quando visto. Objeto com desafios: resolvido
+ * quando todos os desafios forem acertados. */
+int objetoResolvido(int id) {
+    int total = contarDesafios(id);
+    return (total == 0) ? estado.visitado[id] : (estado.progresso[id] >= total);
+}
+
+/* Missao concluida = todos os objetos obrigatorios da fase resolvidos. */
+int missaoConcluida(FaseJogo fase) {
+    int id;
+    for (id = 0; id < TOTAL_OBJETOS; id++) {
+        if (OBJETOS[id].fase == fase && OBJETOS[id].obrigatorio && !objetoResolvido(id)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Define se o objeto aparece no mapa agora. */
+int objetoVisivel(int id) {
+    if (OBJETOS[id].fase != estado.fase) {
+        return 0;
+    }
+    switch (OBJETOS[id].tipo) {
+        case OBJ_PISTA:
+            return !estado.visitado[id];              /* some depois de lida */
+        case OBJ_CHAVE:
+            return missaoConcluida(OBJETOS[id].fase) && !estado.jogador.chaves[OBJETOS[id].fase];
+        default:
+            return 1;
+    }
+}
+
+/* Porta interna abre quando a missao da fase e concluida. */
+int portaAberta(int id) {
+    return OBJETOS[id].tipo == OBJ_PORTA && missaoConcluida(OBJETOS[id].fase);
+}
+
+/* Retorna o objeto visivel na celula (ou NENHUM_OBJETO). */
+int objetoNaCelula(int linha, int coluna) {
+    int id, largura;
+    for (id = 0; id < TOTAL_OBJETOS; id++) {
+        if (!objetoVisivel(id)) {
+            continue;
+        }
+        largura = (int) strlen(OBJETOS[id].rotulo);
+        if (linha == OBJETOS[id].linha && coluna >= OBJETOS[id].coluna &&
+            coluna < OBJETOS[id].coluna + largura) {
+            return id;
+        }
+    }
+    return NENHUM_OBJETO;
+}
+
+/* 1 se o jogador pode pisar na celula (colisao com paredes e objetos). */
+int celulaLivre(int linha, int coluna) {
+    int id;
+
+    if (linha < 0 || linha >= ALTURA_MAPA || coluna < 0 || coluna >= LARGURA_MAPA) {
+        return 0;
+    }
+    id = objetoNaCelula(linha, coluna);
+    if (id != NENHUM_OBJETO) {
+        return portaAberta(id);                   /* so a porta aberta passa */
+    }
+    return MAPAS[estado.fase][linha][coluna] != PAREDE;
+}
+
+/* Procura um objeto ativo ao redor do jogador (inclui diagonais).
+ * 1a passada: so objetos pendentes (ex.: a chave ao lado de um computador
+ * ja corrigido). 2a passada: qualquer objeto proximo. */
+int buscarObjetoProximo(void) {
+    int id, largura, passada, pendente;
+
+    for (passada = 0; passada < 2; passada++) {
+        for (id = 0; id < TOTAL_OBJETOS; id++) {
+            if (!objetoVisivel(id) || portaAberta(id)) {
+                continue;
+            }
+            pendente = (OBJETOS[id].tipo == OBJ_CHAVE || OBJETOS[id].tipo == OBJ_PORTA_FINAL ||
+                        !objetoResolvido(id));
+            if (passada == 0 && !pendente) {
+                continue;
+            }
+            largura = (int) strlen(OBJETOS[id].rotulo);
+            if (estado.jogadorLinha >= OBJETOS[id].linha - 1 &&
+                estado.jogadorLinha <= OBJETOS[id].linha + 1 &&
+                estado.jogadorColuna >= OBJETOS[id].coluna - 1 &&
+                estado.jogadorColuna <= OBJETOS[id].coluna + largura) {
+                return id;
+            }
+        }
+    }
+    return NENHUM_OBJETO;
+}
+
+/* Copia o objetivo atual: o primeiro objeto obrigatorio nao resolvido. */
+void copiarObjetivo(char destino[], int tamanho) {
+    int id;
+
+    if (estado.fase == FASE_SAIDA) {
+        copiarTextoSeguro(destino, OBJETOS[ID_PORTA_FINAL].objetivo, tamanho);
+        return;
+    }
+    for (id = 0; id < TOTAL_OBJETOS; id++) {
+        if (OBJETOS[id].fase == estado.fase && OBJETOS[id].obrigatorio && !objetoResolvido(id)) {
+            copiarTextoSeguro(destino, OBJETOS[id].objetivo, tamanho);
+            return;
+        }
+    }
+    copiarTextoSeguro(destino, "missao concluida! Pegue a chave K.", tamanho);
+}
+
+/* Copia o titulo da fase para o cabecalho. */
+void copiarTituloFase(FaseJogo fase, char destino[], int tamanho) {
+    if (fase < TOTAL_MISSOES) {
+        copiarTextoSeguro(destino, MISSOES[fase].titulo, tamanho);
+    } else {
+        copiarTextoSeguro(destino, TITULO_FASE_FINAL, tamanho);
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.6 ACOES DO JOGADOR
+ * ------------------------------------------------------------------------- */
+
+/* Move uma casa em W/A/S/D, se o destino estiver livre. */
+void moverJogador(char tecla) {
+    int destinoLinha = estado.jogadorLinha;
+    int destinoColuna = estado.jogadorColuna;
+
+    switch (tecla) {
+        case 'W': destinoLinha--;  break;
+        case 'S': destinoLinha++;  break;
+        case 'A': destinoColuna--; break;
+        case 'D': destinoColuna++; break;
+        default:  return;
+    }
+
+    if (celulaLivre(destinoLinha, destinoColuna)) {
+        estado.jogadorLinha = destinoLinha;
+        estado.jogadorColuna = destinoColuna;
+    } else {
+        definirMensagem(TOM_AVISO, "Caminho bloqueado! Voce nao pode atravessar obstaculos.");
+    }
+}
+
+/* Tecla E: interage com o objeto proximo, respeitando a ordem da missao. */
+void interagir(void) {
+    int id = buscarObjetoProximo();
+
+    if (id == NENHUM_OBJETO) {
+        definirMensagem(TOM_AVISO, "Nada para interagir aqui. Chegue perto de ?, C, A, D ou K.");
+        return;
+    }
+
+    if (OBJETOS[id].requisito != SEM_REQUISITO && !objetoResolvido(OBJETOS[id].requisito)) {
+        definirMensagem(TOM_AVISO, OBJETOS[id].mensagemBloqueio);
+        return;
+    }
+
+    switch (OBJETOS[id].tipo) {
+        case OBJ_PORTA:
+            definirMensagem(TOM_AVISO, OBJETOS[id].mensagemBloqueio);
+            break;
+        case OBJ_CHAVE:
+            coletarChave(id);
+            break;
+        case OBJ_PORTA_FINAL:
+            estado.tela = TELA_PORTA_FINAL;
+            break;
+        case OBJ_PISTA:
+        case OBJ_COMPUTADOR:
+        case OBJ_ARQUIVO:
+            estado.objetoAtual = id;
+            if (contarDesafios(id) == 0) {
+                estado.visitado[id] = 1;          /* objeto so de leitura */
+                estado.tela = TELA_INFO;
+            } else {
+                estado.codigoDigitado[0] = '\0';
+                estado.tela = TELA_DESAFIO;
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+/* Recolhe a chave da missao e soma o bonus. */
+void coletarChave(int id) {
+    FaseJogo fase = OBJETOS[id].fase;
+    estado.jogador.chaves[fase] = 1;
+    estado.jogador.bonusChaves += MISSOES[fase].bonusChave;
+    estado.tela = TELA_CHAVE;
+}
+
+/* Vai para a proxima fase, com o jogador na posicao inicial. */
+void avancarFase(void) {
+    char titulo[TAM_TITULO];
+    char texto[TAM_MENSAGEM];
+
+    estado.fase = (FaseJogo) (estado.fase + 1);
+    estado.jogadorLinha = INICIO_LINHA;
+    estado.jogadorColuna = INICIO_COLUNA;
+    estado.objetoAtual = NENHUM_OBJETO;
+    estado.tela = TELA_MAPA;
+
+    copiarTituloFase(estado.fase, titulo, TAM_TITULO);
+    snprintf(texto, sizeof(texto), "Nova area: %s", titulo);
+    definirMensagem(TOM_NEUTRO, texto);
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.7 DESAFIOS: CORRECAO E PONTUACAO
+ * ------------------------------------------------------------------------- */
+
+/* Indice do desafio em andamento no objeto aberto (-1 se ja foi resolvido). */
+int indiceDesafioAtual(void) {
+    int etapa;
+
+    if (estado.objetoAtual == NENHUM_OBJETO) {
+        return -1;
+    }
+    etapa = estado.progresso[estado.objetoAtual];
+    return (etapa < contarDesafios(estado.objetoAtual)) ? etapa : -1;
+}
+
+/* Trata a tecla na tela de desafio. */
+void processarResposta(char tecla) {
+    int indice = indiceDesafioAtual();
+    ResultadoResposta resultado;
+
+    if (indice == -1 || tecla == 'Q') {           /* resolvido ou saiu */
+        estado.codigoDigitado[0] = '\0';
+        estado.objetoAtual = NENHUM_OBJETO;
+        estado.tela = TELA_MAPA;
+        return;
+    }
+
+    resultado = corrigirResposta(estado.objetoAtual, indice, tecla);
+    if (resultado != RESPOSTA_INCOMPLETA) {
+        registrarResultado(estado.objetoAtual, indice, resultado == RESPOSTA_CERTA);
+    }
+}
+
+/* Compara a tecla com o gabarito (union), conforme o tipo do desafio.
+ * No codigo, junta os digitos e so corrige quando o codigo estiver completo. */
+ResultadoResposta corrigirResposta(int idObjeto, int indiceDesafio, char tecla) {
+    Desafio desafio = OBJETOS[idObjeto].desafios[indiceDesafio];   /* copia */
+    char digito[2];
+    int correta;
+
+    switch (desafio.tipo) {
+        case DESAFIO_VERDADEIRO_FALSO:
+            return (tecla == desafio.gabarito.letra) ? RESPOSTA_CERTA : RESPOSTA_ERRADA;
+
+        case DESAFIO_MULTIPLA_ESCOLHA:
+            return ((tecla - '0') == desafio.gabarito.opcao) ? RESPOSTA_CERTA : RESPOSTA_ERRADA;
+
+        case DESAFIO_CODIGO:
+            digito[0] = tecla;
+            digito[1] = '\0';
+            strncat(estado.codigoDigitado, digito,
+                    (size_t) (TAM_CODIGO - 1) - strlen(estado.codigoDigitado));
+            if (strlen(estado.codigoDigitado) < strlen(desafio.gabarito.codigo)) {
+                return RESPOSTA_INCOMPLETA;        /* ainda faltam digitos */
+            }
+            correta = strcmp(estado.codigoDigitado, desafio.gabarito.codigo) == 0;
+            estado.codigoDigitado[0] = '\0';
+            return correta ? RESPOSTA_CERTA : RESPOSTA_ERRADA;
+
+        default:
+            return RESPOSTA_ERRADA;
+    }
+}
+
+/* Atualiza acertos, erros e pontos; avisa quando a missao termina. */
+void registrarResultado(int idObjeto, int indiceDesafio, int correta) {
+    char texto[TAM_MENSAGEM];
+    int pontos = OBJETOS[idObjeto].desafios[indiceDesafio].pontos;
+    int penalidade = OBJETOS[idObjeto].desafios[indiceDesafio].penalidade;
+
+    if (correta) {
+        estado.jogador.acertos++;
+        estado.jogador.pontosAcertos += pontos;
+        estado.progresso[idObjeto]++;
+
+        if (missaoConcluida(estado.fase)) {
+            snprintf(texto, sizeof(texto),
+                     "Correto! +%d pontos. MISSAO CONCLUIDA: a chave K apareceu no mapa!", pontos);
+        } else {
+            snprintf(texto, sizeof(texto), "Correto! +%d pontos.", pontos);
+        }
+        definirMensagem(TOM_SUCESSO, texto);
+    } else {
+        estado.jogador.erros++;
+        estado.jogador.pontosPenalidade += penalidade;
+        snprintf(texto, sizeof(texto), "Incorreto (-%d pontos). %s",
+                 penalidade, OBJETOS[idObjeto].desafios[indiceDesafio].explicacaoErro);
+        definirMensagem(TOM_ERRO, texto);
+    }
+}
+
+/* Conta as chaves obtidas de forma RECURSIVA:
+ * total(n) = chave[n-1] + total(n-1), com total(0) = 0. */
+int contarChaves(const int chaves[], int quantidade) {
+    return (quantidade <= 0) ? 0 : chaves[quantidade - 1] + contarChaves(chaves, quantidade - 1);
+}
+
+/* Pontuacao = acertos - penalidades + bonus das chaves (nunca negativa). */
+int calcularPontuacaoFinal(void) {
+    int total = estado.jogador.pontosAcertos - estado.jogador.pontosPenalidade +
+                estado.jogador.bonusChaves;
+    return (total > 0) ? total : 0;
+}
+
+/* Maior pontuacao possivel: todos os desafios sem erro + todas as chaves. */
+int calcularPontuacaoMaxima(void) {
+    int id, i, maxima = 0;
+    for (id = 0; id < TOTAL_OBJETOS; id++) {
+        for (i = 0; i < contarDesafios(id); i++) {
+            maxima += OBJETOS[id].desafios[i].pontos;
+        }
+    }
+    for (i = 0; i < TOTAL_MISSOES; i++) {
+        maxima += MISSOES[i].bonusChave;
+    }
+    return maxima;
+}
+
+/* Escreve no buffer a avaliacao do desempenho (percentual da maxima). */
+void classificarDesempenho(int pontuacao, int maxima, char buffer[], int tamanho) {
+    int percentual = (maxima > 0) ? (pontuacao * 100) / maxima : 0;
+
+    if (percentual >= 90) {
+        copiarTextoSeguro(buffer, "EXCELENTE - voce dominou o NEXUS!", tamanho);
+    } else if (percentual >= 70) {
+        copiarTextoSeguro(buffer, "MUITO BOM - poucos deslizes.", tamanho);
+    } else if (percentual >= 50) {
+        copiarTextoSeguro(buffer, "BOM - revise as licoes das missoes.", tamanho);
+    } else {
+        copiarTextoSeguro(buffer, "CONTINUE PRATICANDO!", tamanho);
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.8 TELAS
+ * ------------------------------------------------------------------------- */
+
+/* Desenha a tela atual (o cabecalho aparece nas telas de jogo). */
+void desenharTela(void) {
+    switch (estado.tela) {
+        case TELA_MENU:            exibirMenu();             break;
+        case TELA_INSTRUCOES:      exibirInstrucoes();       break;
+        case TELA_VITORIA:         exibirVitoria();          break;
+        case TELA_CONFIRMAR_SAIDA: exibirConfirmacaoSaida(); break;
+        case TELA_MAPA:
+            exibirCabecalhoFase();
+            exibirMapa();
+            break;
+        case TELA_INFO:
+            exibirCabecalhoFase();
+            exibirInfo();
+            break;
+        case TELA_DESAFIO:
+            exibirCabecalhoFase();
+            exibirDesafio();
+            break;
+        case TELA_INVENTARIO:
+            exibirCabecalhoFase();
+            exibirInventario();
+            break;
+        case TELA_CHAVE:
+            exibirCabecalhoFase();
+            exibirChaveObtida();
+            break;
+        case TELA_PORTA_FINAL:
+            exibirCabecalhoFase();
+            exibirPortaFinal();
+            break;
+        default:
+            break;
+    }
+}
+
+/* Moldura com fase, jogador, pontos e chaves. */
+void exibirCabecalhoFase(void) {
+    char titulo[TAM_TITULO];
+    char linha[TAM_MENSAGEM];
+
+    copiarTituloFase(estado.fase, titulo, TAM_TITULO);
+    snprintf(linha, sizeof(linha), "%s | Pontos: %d | Chaves: %d/%d",
+             estado.jogador.nome, calcularPontuacaoFinal(),
+             contarChaves(estado.jogador.chaves, TOTAL_MISSOES), TOTAL_MISSOES);
+
+    printf(CAIXA_TOPO);
+    printf(CAIXA_ESQ COR_TITULO "  %-48.48s" COR_RESET CAIXA_DIR, titulo);
+    printf(CAIXA_ESQ "  %-48.48s" CAIXA_DIR, linha);
+    printf(CAIXA_BASE);
+}
+
+/* Menu inicial (US01). */
+void exibirMenu(void) {
+    printf(CAIXA_TOPO);
+    printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR, "     _   _  _____ __  __ _   _  ____  ");
+    printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR, "    | \\ | || ____|\\ \\/ /| | | |/ ___| ");
+    printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR, "    |  \\| ||  _|   \\  / | | | |\\___ \\ ");
+    printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR, "    | |\\  || |___  /  \\ | |_| | ___) |");
+    printf(CAIXA_ESQ COR_TITULO "%-50s" COR_RESET CAIXA_DIR, "    |_| \\_||_____|/_/\\_\\ \\___/ |____/ ");
+    printf(CAIXA_BASE);
+    printf("  Voce esta preso em um sistema digital controlado\n");
+    printf("  por uma Inteligencia Artificial chamada NEXUS.\n");
+    printf("  Conclua as %d missoes, reuna as %d chaves e escape.\n\n", TOTAL_MISSOES, TOTAL_MISSOES);
+    printf("    " COR_TECLA "[1]" COR_RESET " INICIAR JOGO\n");
+    printf("    " COR_TECLA "[2]" COR_RESET " INSTRUCOES\n");
+    printf("    " COR_TECLA "[3]" COR_RESET " SAIR\n");
+}
+
+/* Instrucoes (US02). */
+void exibirInstrucoes(void) {
+    printf(CAIXA_TOPO);
+    printf(CAIXA_ESQ COR_TITULO "  %-48s" COR_RESET CAIXA_DIR, "INSTRUCOES");
+    printf(CAIXA_BASE);
+    printf("  Basta apertar a tecla (nao e preciso apertar ENTER).\n\n");
+    printf("    W - Cima            S - Baixo\n");
+    printf("    A - Esquerda        D - Direita\n");
+    printf("    E - Interagir com um objeto proximo\n");
+    printf("    I - Inventario      Q - Sair\n\n");
+    printf("  Simbolos do mapa:\n");
+    printf("    " COR_JOGADOR SIMBOLO_JOGADOR COR_RESET " jogador   " COR_PAREDE SIMBOLO_PAREDE COR_RESET
+           " parede   " COR_PISTA "?" COR_RESET " pista   " COR_COMPUTADOR "C" COR_RESET " computador\n");
+    printf("    " COR_ARQUIVO "A" COR_RESET " arquivo   " COR_PORTA "D" COR_RESET " porta   "
+           COR_PORTA_ABERTA "/" COR_RESET " porta aberta   " COR_OURO "K" COR_RESET " chave\n\n");
+    printf("  Pontuacao: cada acerto soma pontos, cada erro desconta\n");
+    printf("  pontos e cada chave da um bonus de 20 pontos.\n\n");
+    printf("  Objetivo: conclua as %d missoes, reuna as %d chaves e\n", TOTAL_MISSOES, TOTAL_MISSOES);
+    printf("  abra a porta de saida.\n\n");
+    printf("  " COR_TECLA "[Qualquer tecla]" COR_RESET " Voltar ao menu\n");
+}
+
+/* Mapa da fase (US03 e US04): percorre a MATRIZ e desenha os objetos. */
+void exibirMapa(void) {
+    char objetivo[TAM_LINHA];
+    int linha, coluna, id;
+
+    copiarObjetivo(objetivo, TAM_LINHA);
+    printf("  " COR_TITULO "Objetivo: " COR_RESET "%s\n\n", objetivo);
+
+    for (linha = 0; linha < ALTURA_MAPA; linha++) {
+        printf("   ");
+        for (coluna = 0; coluna < LARGURA_MAPA; coluna++) {
+            id = objetoNaCelula(linha, coluna);
+
+            if (linha == estado.jogadorLinha && coluna == estado.jogadorColuna) {
+                printf(COR_JOGADOR SIMBOLO_JOGADOR COR_RESET " ");
+            } else if (id != NENHUM_OBJETO) {
+                exibirObjetoNoMapa(id, coluna - OBJETOS[id].coluna);
+            } else if (MAPAS[estado.fase][linha][coluna] == PAREDE) {
+                printf(COR_PAREDE SIMBOLO_PAREDE COR_RESET);
+            } else {
+                printf(COR_DIM SIMBOLO_CHAO COR_RESET);
+            }
+        }
+        printf("\n");
+    }
+
+    printf("\n  " COR_JOGADOR SIMBOLO_JOGADOR COR_RESET " voce  " COR_PAREDE SIMBOLO_PAREDE COR_RESET
+           " parede  " COR_PISTA "?" COR_RESET " pista  " COR_COMPUTADOR "C" COR_RESET " computador  "
+           COR_ARQUIVO "A" COR_RESET " arquivo\n");
+    printf("  " COR_PORTA "D" COR_RESET " porta  " COR_PORTA_ABERTA "/" COR_RESET " porta aberta  "
+           COR_OURO "K" COR_RESET " chave\n");
+    printf(LINHA_FINA);
+    printf("  " COR_TECLA "[W A S D]" COR_RESET " mover  " COR_TECLA "[E]" COR_RESET " interagir  "
+           COR_TECLA "[I]" COR_RESET " inventario  " COR_TECLA "[Q]" COR_RESET " sair\n");
+}
+
+/* Desenha um caractere do rotulo do objeto com a cor do seu tipo. */
+void exibirObjetoNoMapa(int id, int posicaoRotulo) {
+    char simbolo = OBJETOS[id].rotulo[posicaoRotulo];
+
+    switch (OBJETOS[id].tipo) {
+        case OBJ_PISTA:      printf(COR_PISTA);      break;
+        case OBJ_COMPUTADOR: printf(COR_COMPUTADOR); break;
+        case OBJ_ARQUIVO:    printf(COR_ARQUIVO);    break;
+        case OBJ_CHAVE:      printf(COR_OURO);       break;
+        case OBJ_PORTA:
+            if (portaAberta(id)) {
+                printf(COR_PORTA_ABERTA);
+                simbolo = '/';
+            } else {
+                printf(COR_PORTA);
+            }
+            break;
+        case OBJ_PORTA_FINAL:
+            printf("%s", (contarChaves(estado.jogador.chaves, TOTAL_MISSOES) == TOTAL_MISSOES)
+                             ? COR_PORTA_ABERTA : COR_PORTA);
+            break;
+        default:
+            break;
+    }
+    printf("%c " COR_RESET, simbolo);
+}
+
+/* Tela de leitura: pistas, avisos e resultados. */
+void exibirInfo(void) {
+    int id = estado.objetoAtual;
+
+    printf("  %s%s" COR_RESET "\n", (OBJETOS[id].tipo == OBJ_PISTA) ? COR_OK : COR_TITULO,
+           OBJETOS[id].titulo);
+    printf(LINHA_FINA);
+    exibirLinhas(OBJETOS[id].texto, MAX_LINHAS_TEXTO);
+    printf("\n  " COR_TECLA "[E]" COR_RESET " Continuar\n");
+}
+
+/* Tela de desafio: contexto, pergunta e opcoes conforme o tipo. */
+void exibirDesafio(void) {
+    int id = estado.objetoAtual;
+    int indice = indiceDesafioAtual();
+    int total = contarDesafios(id);
+    int i, digitados;
+    Desafio desafio;
+
+    printf("  " COR_TITULO "%s" COR_RESET "\n", OBJETOS[id].titulo);
+    printf(LINHA_FINA);
+
+    if (indice == -1) {
+        printf("  " COR_OK "SISTEMA CORRIGIDO!" COR_RESET "\n\n");
+        printf("  " COR_TECLA "[E]" COR_RESET " Voltar ao mapa\n");
+        return;
+    }
+    desafio = OBJETOS[id].desafios[indice];             /* copia */
+
+    if (total > 1) {
+        printf("  " COR_DIM "Etapa %d de %d" COR_RESET "\n\n", indice + 1, total);
+    }
+    exibirLinhas(OBJETOS[id].desafios[indice].contexto, MAX_LINHAS_TEXTO);
+    printf("\n  %s\n", desafio.pergunta);
+    printf("  " COR_DIM "(acerto: +%d pontos | erro: -%d pontos)" COR_RESET "\n\n",
+           desafio.pontos, desafio.penalidade);
+
+    switch (desafio.tipo) {
+        case DESAFIO_VERDADEIRO_FALSO:
+            printf("  " COR_TECLA "[V]" COR_RESET " Verdadeiro  " COR_TECLA "[F]" COR_RESET " Falso  "
+                   COR_TECLA "[Q]" COR_RESET " Sair do computador\n");
+            break;
+        case DESAFIO_MULTIPLA_ESCOLHA:
+            for (i = 0; i < contarAlternativas(id, indice); i++) {
+                printf("    " COR_TECLA "[%d]" COR_RESET " %s\n", i + 1, desafio.alternativas[i]);
+            }
+            printf("    " COR_TECLA "[Q]" COR_RESET " Sair\n");
+            break;
+        case DESAFIO_CODIGO:
+            digitados = (int) strlen(estado.codigoDigitado);
+            printf("  Codigo: [ %s", estado.codigoDigitado);
+            for (i = digitados; i < (int) strlen(desafio.gabarito.codigo); i++) {
+                printf("_");
+            }
+            printf(" ]\n\n");
+            printf("  " COR_TECLA "[0-9]" COR_RESET " Digitar o codigo   " COR_TECLA "[Q]" COR_RESET
+                   " Sair do computador\n");
+            break;
+        default:
+            break;
+    }
+}
+
+/* Inventario: chaves, itens coletados e pontuacao. */
+void exibirInventario(void) {
+    int i, id, itens = 0;
+
+    printf("  " COR_TITULO "INVENTARIO DE %s" COR_RESET "\n", estado.jogador.nome);
+    printf(LINHA_FINA);
+    for (i = 0; i < TOTAL_MISSOES; i++) {
+        printf("   %s[%c]" COR_RESET " %s\n", estado.jogador.chaves[i] ? COR_OK : COR_DIM,
+               estado.jogador.chaves[i] ? 'X' : ' ', MISSOES[i].nomeChave);
+    }
+
+    printf("\n  Itens:\n");
+    for (id = 0; id < TOTAL_OBJETOS; id++) {
+        if (strlen(OBJETOS[id].itemColetado) > 0 && objetoResolvido(id)) {
+            printf("   - %s\n", OBJETOS[id].itemColetado);
+            itens++;
+        }
+    }
+    if (itens == 0) {
+        printf("   " COR_DIM "(nenhum item)" COR_RESET "\n");
+    }
+
+    printf("\n  Acertos: %d   Erros: %d   Pontos: %d\n\n", estado.jogador.acertos,
+           estado.jogador.erros, calcularPontuacaoFinal());
+    printf("  " COR_TECLA "[I]" COR_RESET " Fechar inventario\n");
+}
+
+/* Chave obtida (fim de cada missao) com a licao aprendida. */
+void exibirChaveObtida(void) {
+    int fase = estado.fase;
+
+    printf("  " COR_OURO "*** %s OBTIDA! ***" COR_RESET "\n\n", MISSOES[fase].nomeChave);
+    printf("  Bonus: +%d pontos. Item adicionado ao inventario.\n\n", MISSOES[fase].bonusChave);
+    printf("  " COR_TITULO "Licao:" COR_RESET "\n");
+    exibirLinhas(MISSOES[fase].licao, MAX_LINHAS_TEXTO);
+    printf("\n  " COR_TECLA "[E]" COR_RESET " Continuar\n");
+}
+
+/* Porta final (US15): confere as chaves. */
+void exibirPortaFinal(void) {
+    int i;
+    int todas = contarChaves(estado.jogador.chaves, TOTAL_MISSOES) == TOTAL_MISSOES;
+
+    printf("  " COR_TITULO "PORTA FINAL - SAIDA DO SISTEMA NEXUS" COR_RESET "\n");
+    printf(LINHA_FINA);
+    printf("  Verificando chaves...\n\n");
+    for (i = 0; i < TOTAL_MISSOES; i++) {
+        printf("   %s[%s]" COR_RESET " %s\n", estado.jogador.chaves[i] ? COR_OK : COR_DIM,
+               estado.jogador.chaves[i] ? "OK" : "  ", MISSOES[i].nomeChave);
+    }
+    if (todas) {
+        printf("\n  Todas as chaves foram encontradas!\n\n");
+        printf("  " COR_TECLA "[E]" COR_RESET " Abrir a porta    " COR_TECLA "[Q]" COR_RESET " Voltar\n");
+    } else {
+        printf("\n  A porta so abre com as %d chaves.\n\n", TOTAL_MISSOES);
+        printf("  " COR_TECLA "[Q]" COR_RESET " Voltar\n");
+    }
+}
+
+/* Vitoria: resumo de desempenho e "jogar novamente?". */
+void exibirVitoria(void) {
+    char avaliacao[TAM_LINHA];
+    int pontuacao = calcularPontuacaoFinal();
+    int maxima = calcularPontuacaoMaxima();
+    int i;
+
+    classificarDesempenho(pontuacao, maxima, avaliacao, TAM_LINHA);
+
+    printf(CAIXA_TOPO);
+    printf(CAIXA_ESQ COR_OK "  %-48s" COR_RESET CAIXA_DIR, "A PORTA SE ABRIU... VOCE ESCAPOU DO NEXUS!");
+    printf(CAIXA_BASE);
+    printf("  Parabens, %s! Voce corrigiu os erros da IA:\n", estado.jogador.nome);
+    for (i = 0; i < TOTAL_MISSOES; i++) {
+        printf("    - %s\n", MISSOES[i].tema);
+    }
+    printf("\n  Acertos:    %d\n", estado.jogador.acertos);
+    printf("  Erros:      %d (-%d pontos)\n", estado.jogador.erros, estado.jogador.pontosPenalidade);
+    printf("  Bonus:      +%d pontos pelas chaves\n", estado.jogador.bonusChaves);
+    printf("  Pontuacao:  " COR_OURO "%d" COR_RESET " de %d\n", pontuacao, maxima);
+    printf("  Avaliacao:  %s\n\n", avaliacao);
+    printf("  Deseja jogar novamente?\n");
+    printf("    " COR_TECLA "[1]" COR_RESET " Jogar novamente\n");
+    printf("    " COR_TECLA "[2]" COR_RESET " Voltar ao menu\n");
+    printf("    " COR_TECLA "[3]" COR_RESET " Sair do jogo\n");
+}
+
+/* Confirmacao antes de sair (evita sair por engano). */
+void exibirConfirmacaoSaida(void) {
+    if (estado.origemSaida == TELA_MENU) {
+        printf("\n  Deseja realmente sair do NEXUS?\n\n");
+    } else {
+        printf("\n  Deseja voltar ao menu? O progresso sera perdido.\n\n");
+    }
+    printf("    " COR_TECLA "[S]" COR_RESET " Sim    " COR_TECLA "[N]" COR_RESET " Nao\n");
+}
+
+/* Mostra a mensagem do rodape uma unica vez, com a cor do tom. */
+void exibirRodape(void) {
+    if (strlen(estado.mensagem) == 0) {
+        return;
+    }
+    printf("\n  ");
+    switch (estado.tomMensagem) {
+        case TOM_SUCESSO: printf(COR_OK);     break;
+        case TOM_AVISO:   printf(COR_AVISO);  break;
+        case TOM_ERRO:    printf(COR_ERRO);   break;
+        default:          printf(COR_TITULO); break;
+    }
+    printf(">> %s" COR_RESET "\n", estado.mensagem);
+    estado.mensagem[0] = '\0';
+}
+
+/* Monta a string com as teclas validas para a tela atual. */
+void montarTeclasAceitas(char teclas[], int tamanho) {
+    char opcao[2];
+    int i, indice;
+
+    copiarTextoSeguro(teclas, "", tamanho);
+
+    switch (estado.tela) {
+        case TELA_MENU:
+        case TELA_VITORIA:
+            copiarTextoSeguro(teclas, "123", tamanho);
+            break;
+        case TELA_MAPA:
+            copiarTextoSeguro(teclas, "WASDEIQ", tamanho);
+            break;
+        case TELA_INFO:
+        case TELA_CHAVE:
+            copiarTextoSeguro(teclas, "E", tamanho);
+            break;
+        case TELA_INVENTARIO:
+            copiarTextoSeguro(teclas, "IQ", tamanho);
+            break;
+        case TELA_CONFIRMAR_SAIDA:
+            copiarTextoSeguro(teclas, "SN", tamanho);
+            break;
+        case TELA_PORTA_FINAL:
+            if (contarChaves(estado.jogador.chaves, TOTAL_MISSOES) == TOTAL_MISSOES) {
+                copiarTextoSeguro(teclas, "EQ", tamanho);
+            } else {
+                copiarTextoSeguro(teclas, "Q", tamanho);
+            }
+            break;
+        case TELA_DESAFIO:
+            indice = indiceDesafioAtual();
+            if (indice == -1) {
+                copiarTextoSeguro(teclas, "EQ", tamanho);
+            } else if (OBJETOS[estado.objetoAtual].desafios[indice].tipo == DESAFIO_VERDADEIRO_FALSO) {
+                copiarTextoSeguro(teclas, "VFQ", tamanho);
+            } else if (OBJETOS[estado.objetoAtual].desafios[indice].tipo == DESAFIO_CODIGO) {
+                copiarTextoSeguro(teclas, "0123456789Q", tamanho);
+            } else {
+                for (i = 0; i < contarAlternativas(estado.objetoAtual, indice); i++) {
+                    opcao[0] = (char) ('1' + i);
+                    opcao[1] = '\0';
+                    strncat(teclas, opcao, (size_t) (tamanho - 1) - strlen(teclas));
+                }
+                strncat(teclas, "Q", (size_t) (tamanho - 1) - strlen(teclas));
+            }
+            break;
+        default:
+            break;                       /* instrucoes: qualquer tecla */
+    }
+}
+
+/* ---------------------------------------------------------------------------
+ * 6.9 PROCESSAMENTO DAS TECLAS
+ * ------------------------------------------------------------------------- */
+
+/* Encaminha a tecla para a funcao responsavel pela tela atual. */
+void processarTecla(char tecla) {
+    switch (estado.tela) {
+        case TELA_MENU:            processarMenuPrincipal(tecla);    break;
+        case TELA_MAPA:            processarMapa(tecla);             break;
+        case TELA_DESAFIO:         processarResposta(tecla);         break;
+        case TELA_VITORIA:         processarVitoria(tecla);          break;
+        case TELA_CONFIRMAR_SAIDA: processarConfirmacaoSaida(tecla); break;
+        case TELA_CHAVE:           avancarFase();                    break;
+        case TELA_INSTRUCOES:      estado.tela = TELA_MENU;          break;
+        case TELA_INFO:
+        case TELA_INVENTARIO:
+            estado.objetoAtual = NENHUM_OBJETO;
+            estado.tela = TELA_MAPA;
+            break;
+        case TELA_PORTA_FINAL:
+            estado.tela = (tecla == 'E') ? TELA_VITORIA : TELA_MAPA;
+            break;
+        default:
+            break;
+    }
+}
+
+/* Menu principal com switch-case: 1 = jogar, 2 = instrucoes, 3 = sair. */
+void processarMenuPrincipal(char tecla) {
+    switch (tecla) {
+        case '1':
+            lerNomeJogador();
+            reiniciarPartida();
+            estado.tela = TELA_MAPA;
+            break;
+        case '2':
+            estado.tela = TELA_INSTRUCOES;
+            break;
+        case '3':
+            estado.origemSaida = TELA_MENU;
+            estado.tela = TELA_CONFIRMAR_SAIDA;
+            break;
+        default:
+            definirMensagem(TOM_ERRO, "Opcao invalida. Escolha 1, 2 ou 3.");
+            break;
+    }
+}
+
+/* Teclas do mapa: mover, interagir, inventario e sair. */
+void processarMapa(char tecla) {
+    switch (tecla) {
+        case 'W':
+        case 'A':
+        case 'S':
+        case 'D':
+            moverJogador(tecla);
+            break;
+        case 'E':
+            interagir();
+            break;
+        case 'I':
+            estado.tela = TELA_INVENTARIO;
+            break;
+        case 'Q':
+            estado.origemSaida = TELA_MAPA;
+            estado.tela = TELA_CONFIRMAR_SAIDA;
+            break;
+        default:
+            break;
+    }
+}
+
+/* Fim de jogo: 1 = jogar novamente (mesmo nome), 2 = menu, 3 = sair. */
+void processarVitoria(char tecla) {
+    switch (tecla) {
+        case '1':
+            reiniciarPartida();
+            estado.tela = TELA_MAPA;
+            break;
+        case '2':
+            estado.tela = TELA_MENU;
+            break;
+        case '3':
+            estado.tela = TELA_ENCERRAR;
+            break;
+        default:
+            break;
+    }
+}
+
+/* S confirma a saida; N volta para a tela de origem. */
+void processarConfirmacaoSaida(char tecla) {
+    if (tecla == 'N') {
+        estado.tela = estado.origemSaida;
+    } else {
+        estado.tela = (estado.origemSaida == TELA_MENU) ? TELA_ENCERRAR : TELA_MENU;
+    }
 }
