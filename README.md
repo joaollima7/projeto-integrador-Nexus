@@ -302,7 +302,7 @@ O código compila **sem erros e sem avisos (warnings)**, mesmo com `-Wall -Wextr
 
 ### 🎬 Screencast (PIF) — Unidade 2
 
-🔗 https://drive.google.com/drive/u/0/home
+🔗 https://drive.google.com/file/d/1uMfSLguBIDGS8v_AcY8QmoPCODgq_RLT/view?usp=sharing
 
 O vídeo mostra a compilação, o jogo rodando no terminal, o tratamento de erros (teclas inválidas, nome inválido, respostas erradas) e as três missões sendo jogadas do início ao fim.
 
