@@ -122,8 +122,6 @@ typedef enum {
 /* Fases: as tres missoes e a sala de saida. */
 typedef enum {
     FASE_VERDADE,
-    FASE_PRIVACIDADE,
-    FASE_JUSTICA,
     FASE_SAIDA,
     TOTAL_FASES
 } FaseJogo;
@@ -165,8 +163,6 @@ typedef enum {
 /* Identificador de cada objeto: indice no vetor OBJETOS. */
 typedef enum {
     ID_F1_PISTA, ID_F1_C1, ID_F1_C2, ID_F1_PORTA, ID_F1_CHAVE,
-    ID_F2_A1, ID_F2_A2, ID_F2_COMPUTADOR, ID_F2_CHAVE,
-    ID_F3_PISTA, ID_F3_RESULTADOS, ID_F3_DECISAO, ID_F3_CHAVE,
     ID_PORTA_FINAL,
     TOTAL_OBJETOS
 } IdObjeto;
@@ -263,24 +259,6 @@ static const char MAPAS[TOTAL_FASES][ALTURA_MAPA][LARGURA_MAPA + 1] = {
         "#..............#.......#",
         "########################"
     },
-    {   /* Missao 2 - Setor de Privacidade */
-        "########################",
-        "#......................#",
-        "#.#####........#####...#",
-        "#..................#...#",
-        "#..................#...#",
-        "#......................#",
-        "########################"
-    },
-    {   /* Missao 3 - Nucleo da Justica */
-        "########################",
-        "#......................#",
-        "#.####.................#",
-        "#............####......#",
-        "#......................#",
-        "#......................#",
-        "########################"
-    },
     {   /* Fase Final - Saida */
         "########################",
         "#......................#",
@@ -301,22 +279,6 @@ static const Missao MISSOES[TOTAL_MISSOES] = {
         { "Uma IA pode \"alucinar\" e afirmar algo falso com",
           "confianca. Sempre confira as respostas com fontes",
           "e informacoes confiaveis." }
-    },
-    {
-        "NEXUS | FASE 2 de 3 - SETOR DE PRIVACIDADE",
-        "uso indevido de dados pessoais (privacidade)",
-        "CHAVE DA PRIVACIDADE", 20,
-        { "Uma IA deve usar apenas os dados de que realmente",
-          "precisa para cumprir sua tarefa. Dado pessoal",
-          "desnecessario e risco, nao vantagem." }
-    },
-    {
-        "NEXUS | FASE 3 de 3 - NUCLEO DA JUSTICA",
-        "decisoes injustas (vies)",
-        "CHAVE DA JUSTICA", 20,
-        { "Decisoes automatizadas precisam de criterios justos.",
-          "Dados que nao tem relacao com o merito (como o",
-          "bairro) geram VIES e prejudicam pessoas." }
     }
 };
 
@@ -400,113 +362,6 @@ static const ObjetoMapa OBJETOS[TOTAL_OBJETOS] = {
     },
     [ID_F1_CHAVE] = {
         .fase = FASE_VERDADE, .tipo = OBJ_CHAVE, .linha = 2, .coluna = 19,
-        .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
-    },
-
-    /* ----------------------- MISSAO 2: PRIVACIDADE ----------------------- */
-    [ID_F2_A1] = {
-        .fase = FASE_PRIVACIDADE, .tipo = OBJ_ARQUIVO, .linha = 1, .coluna = 8,
-        .rotulo = "A1", .obrigatorio = 1, .requisito = SEM_REQUISITO,
-        .objetivo = "procure o codigo de acesso nos arquivos (A).",
-        .titulo = "ARQUIVO A1 - acesso_sistema.txt",
-        .itemColetado = "Codigo de acesso: 2048",
-        .desafios = {
-            { .tipo = DESAFIO_MULTIPLA_ESCOLHA,
-              .contexto = { "Conteudo do arquivo:",
-                            "  Codigo de acesso: 2048      [NECESSARIO]",
-                            "  CPF do funcionario: ***     [DADO PESSOAL]",
-                            "  Endereco residencial: ***   [DADO PESSOAL]" },
-              .pergunta = "O que voce deve guardar para a missao?",
-              .alternativas = { "Apenas o codigo de acesso",
-                                "O arquivo inteiro, com os dados pessoais",
-                                "Nada: apagar o arquivo sem ler" },
-              .gabarito = { .opcao = 1 }, .pontos = 10, .penalidade = 5,
-              .explicacaoErro = "Guarde APENAS o dado necessario. CPF e endereco nao servem a missao." }
-        }
-    },
-    [ID_F2_A2] = {
-        .fase = FASE_PRIVACIDADE, .tipo = OBJ_ARQUIVO, .linha = 3, .coluna = 12,
-        .rotulo = "A2", .obrigatorio = 0, .requisito = SEM_REQUISITO,
-        .titulo = "!!! AVISO DE PRIVACIDADE !!!",
-        .texto = { "Este arquivo guarda apenas DADOS PESSOAIS (CPF,",
-                   "endereco, telefone) que NAO sao necessarios para",
-                   "a missao.", "",
-                   "Um sistema de IA deve usar apenas os dados de que",
-                   "realmente precisa. Coletar dados sem necessidade",
-                   "coloca a privacidade das pessoas em risco." }
-    },
-    [ID_F2_COMPUTADOR] = {
-        .fase = FASE_PRIVACIDADE, .tipo = OBJ_COMPUTADOR, .linha = 4, .coluna = 20,
-        .rotulo = "C", .obrigatorio = 1, .requisito = ID_F2_A1,
-        .objetivo = "use o codigo no computador bloqueado (C).",
-        .mensagemBloqueio = "Sistema bloqueado: encontre o codigo de acesso em um arquivo (A).",
-        .titulo = "COMPUTADOR C - SISTEMA BLOQUEADO",
-        .desafios = {
-            { .tipo = DESAFIO_CODIGO,
-              .contexto = { "Este computador guarda dados pessoais sem",
-                            "necessidade. Digite o codigo de acesso para",
-                            "desbloquear o sistema e ativar a protecao." },
-              .pergunta = "Digite o codigo de acesso (4 digitos):",
-              .gabarito = { .codigo = "2048" }, .pontos = 15, .penalidade = 5,
-              .explicacaoErro = "Codigo incorreto! Confira o codigo guardado no inventario (I)." }
-        }
-    },
-    [ID_F2_CHAVE] = {
-        .fase = FASE_PRIVACIDADE, .tipo = OBJ_CHAVE, .linha = 5, .coluna = 21,
-        .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
-    },
-
-    /* ------------------------- MISSAO 3: JUSTICA ------------------------- */
-    [ID_F3_PISTA] = {
-        .fase = FASE_JUSTICA, .tipo = OBJ_PISTA, .linha = 1, .coluna = 8,
-        .rotulo = "?", .obrigatorio = 1, .requisito = SEM_REQUISITO,
-        .objetivo = "encontre a pista (?).",
-        .titulo = "PISTA ENCONTRADA!",
-        .texto = { "Uma mensagem no chao diz:", "",
-                   "  \"O sistema esta utilizando uma informacao",
-                   "   inadequada para tomar uma decisao.\"", "",
-                   "Quando uma IA usa dados que nao deveriam influenciar",
-                   "uma decisao, ela pode ser INJUSTA. Isso e VIES." }
-    },
-    [ID_F3_RESULTADOS] = {
-        .fase = FASE_JUSTICA, .tipo = OBJ_COMPUTADOR, .linha = 4, .coluna = 14,
-        .rotulo = "C2", .obrigatorio = 1, .requisito = ID_F3_PISTA,
-        .objetivo = "veja os resultados no computador C2.",
-        .mensagemBloqueio = "O computador C2 esta bloqueado. Encontre a pista (?) primeiro.",
-        .titulo = "COMPUTADOR C2 - RESULTADOS DA IA",
-        .texto = { "Pedidos de bolsa de estudo:", "",
-                   "  Ana   - nota 9.0 - freq. 95% - bairro X  RECUSADA",
-                   "  Bruno - nota 6.0 - freq. 80% - bairro Y  APROVADO", "",
-                   "Por que a aluna com a maior nota foi recusada?",
-                   "Veja os criterios no computador C1." }
-    },
-    [ID_F3_DECISAO] = {
-        .fase = FASE_JUSTICA, .tipo = OBJ_COMPUTADOR, .linha = 3, .coluna = 6,
-        .rotulo = "C1", .obrigatorio = 1, .requisito = ID_F3_RESULTADOS,
-        .objetivo = "corrija o sistema de decisao no computador C1.",
-        .mensagemBloqueio = "Primeiro veja os resultados da IA no computador C2.",
-        .titulo = "COMPUTADOR C1 - SISTEMA DE DECISAO",
-        .desafios = {
-            { .tipo = DESAFIO_MULTIPLA_ESCOLHA,
-              .contexto = { "Criterios usados pela IA para aprovar a bolsa:" },
-              .pergunta = "Qual criterio e INADEQUADO e deve ser removido?",
-              .alternativas = { "Nota do aluno",
-                                "Frequencia nas aulas",
-                                "Bairro onde o aluno mora" },
-              .gabarito = { .opcao = 3 }, .pontos = 15, .penalidade = 5,
-              .explicacaoErro = "Esse criterio e justo. Procure o que NAO deveria influenciar a bolsa." },
-            { .tipo = DESAFIO_MULTIPLA_ESCOLHA,
-              .contexto = { "O criterio \"bairro\" foi removido.", "",
-                            "  Ana   - nota 9.0 - frequencia 95%",
-                            "  Bruno - nota 6.0 - frequencia 80%" },
-              .pergunta = "Com criterios justos, quem recebe a bolsa?",
-              .alternativas = { "Ana", "Bruno", "Ninguem" },
-              .gabarito = { .opcao = 1 }, .pontos = 10, .penalidade = 5,
-              .explicacaoErro = "Sem o vies, vale o merito: Ana tem nota e frequencia maiores." }
-        }
-    },
-    [ID_F3_CHAVE] = {
-        .fase = FASE_JUSTICA, .tipo = OBJ_CHAVE, .linha = 5, .coluna = 20,
         .rotulo = "K", .obrigatorio = 0, .requisito = SEM_REQUISITO
     },
 
